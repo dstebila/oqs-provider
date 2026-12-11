@@ -26,7 +26,7 @@ Any PR changing this default must include all files changed by `generate.py`.
 
 Each entry has:
 
-- `name`: the TLS group name, which is also the name of the group's key management and KEM. It is used as given, so it need not be lowercase.
+- `name`: the TLS group name, which is also the name of the group's key management and KEM. It is used as given, so it need not be lowercase. It must be a C identifier, and must differ, ignoring case, from the name of every KEM, hybrid, `standard_name` and other `multi_hybrids` entry, since OpenSSL matches names case-insensitively; `generate.py` checks this.
 - `with`: one or two further components, in wire order. Each is the `name_group` of another KEM in `generate.yml`, or the curve `x25519` or `x448`. A curve must come last. A curve component is an X25519 or X448 key exchange, whose public key, private key, ciphertext (the ephemeral public key) and shared secret are 32 (`x25519`) or 56 (`x448`) bytes.
 - `nid`: the TLS code point, under the same rules as the other KEM code points (`'auto'` assigns one; `iana: true` allows one outside the private use range).
 

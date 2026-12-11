@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 
+#include <ctype.h>
 #include <openssl/core_names.h>
+#include <openssl/crypto.h>
 #include <openssl/provider.h>
 #include <openssl/ssl.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "test_common.h"
@@ -209,6 +212,75 @@ static int test_group_ids_unique(OSSL_PROVIDER *oqsprov) {
     return g.errcnt;
 }
 
+static int check_group_code_point(const OSSL_PARAM params[], void *data) {
+    int *errcnt = data;
+    const OSSL_PARAM *p;
+    const char *name = NULL;
+    unsigned int id = 0, expected = 0;
+    char envname[256] = "OQS_CODEPOINT_";
+    const char *override;
+    size_t i, len;
+
+    p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_NAME);
+    if (p == NULL || !OSSL_PARAM_get_utf8_string_ptr(p, &name) ||
+        name == NULL) {
+        fprintf(stderr, cRED "  TLS group without a name" cNORM "\n");
+        (*errcnt)++;
+        return 1;
+    }
+    p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_ID);
+    if (p == NULL || !OSSL_PARAM_get_uint(p, &id)) {
+        fprintf(stderr, cRED "  TLS group %s has no group id" cNORM "\n", name);
+        (*errcnt)++;
+        return 1;
+    }
+    for (i = 0; kGroupCodePoints[i].name != NULL; i++)
+        if (!strcasecmp(kGroupCodePoints[i].name, name))
+            break;
+    if (kGroupCodePoints[i].name == NULL) {
+        fprintf(stderr,
+                cRED "  TLS group %s is not in the table of code points" cNORM
+                     "\n",
+                name);
+        (*errcnt)++;
+        return 1;
+    }
+    expected = kGroupCodePoints[i].code_point;
+    /* The provider takes overrides from the environment, parsed by atoi */
+    len = strlen(envname);
+    if (strlen(name) + len + 1 > sizeof(envname)) {
+        fprintf(stderr, cRED "  TLS group name %s too long" cNORM "\n", name);
+        (*errcnt)++;
+        return 1;
+    }
+    for (i = 0; name[i] != '\0'; i++)
+        envname[len + i] = (char)toupper((unsigned char)name[i]);
+    envname[len + i] = '\0';
+    override = getenv(envname);
+    if (override != NULL)
+        expected = (unsigned int)atoi(override);
+    if (id != expected) {
+        fprintf(stderr,
+                cRED "  TLS group %s has group id %u, expected %u" cNORM "\n",
+                name, id, expected);
+        (*errcnt)++;
+    }
+    return 1;
+}
+
+/* Every TLS group that oqsprovider reports has its expected group id. */
+static int test_group_code_points(OSSL_PROVIDER *oqsprov) {
+    int errcnt = 0;
+
+    if (!OSSL_PROVIDER_get_capabilities(oqsprov, "TLS-GROUP",
+                                        check_group_code_point, &errcnt))
+        errcnt++;
+    if (errcnt == 0)
+        fprintf(stderr,
+                cGREEN "  TLS group code points as expected" cNORM "\n");
+    return errcnt;
+}
+
 static int test_provider_groups(OSSL_PROVIDER *provider, void *vctx) {
     const char *provname = OSSL_PROVIDER_get0_name(provider);
 
@@ -240,6 +312,7 @@ int main(int argc, char *argv[]) {
 
     T(OSSL_PROVIDER_do_all(libctx, test_provider_groups, &errcnt));
     errcnt += test_group_ids_unique(oqsprov);
+    errcnt += test_group_code_points(oqsprov);
 
     OPENSSL_free(cert);
     OPENSSL_free(privkey);

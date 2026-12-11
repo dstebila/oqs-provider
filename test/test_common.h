@@ -88,6 +88,16 @@ int is_kem_algorithm_hybrid(const char *_alg_);
  * \returns 1 if multi-component hybrid, else 0. */
 int is_kem_algorithm_multi_hybrid(const char *_alg_);
 
+/** \brief Default TLS code point of a group of oqsprovider. */
+typedef struct {
+    const char *name;
+    unsigned int code_point;
+} oqs_group_code_point;
+
+/** \brief Default TLS code points of all groups, ended by a NULL name. Lists
+ * groups that are compiled out or disabled at runtime as well. */
+extern const oqs_group_code_point kGroupCodePoints[];
+
 /** \brief Extracts an octet string from a parameter of an EVP_PKEY.
  *
  * \param key The EVP_PKEY;

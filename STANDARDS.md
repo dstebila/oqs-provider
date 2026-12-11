@@ -14,6 +14,7 @@ components, this provider implements the following standards:
   - Hybrid post-quantum / traditional key exchange:
     - The data structures used follow the Internet-Draft [Hybrid key exchange in TLS 1.3](https://datatracker.ietf.org/doc/draft-ietf-tls-hybrid-design/), namely simple concatenation of traditional and post-quantum public keys and shared secrets.
     - The algorithm identifiers used are documented in [oqs-kem-info.md](https://github.com/open-quantum-safe/oqs-provider/blob/main/oqs-template/oqs-kem-info.md).
+    - The HQCKEM multi-component groups (`HQCKEM192MLKEM768`, `HQCKEM256MLKEM1024` and their X25519 and X448 variants) are implemented after the Internet-Draft [draft-preussmattsson-tls-hqckem-03](https://www.ietf.org/archive/id/draft-preussmattsson-tls-hqckem-03.html). The HQC used is v5.1.0 as implemented by liboqs, and it has not yet been verified that this matches the draft's HQC specification of 2026-10-12.
   - Hybrid post-quantum / traditional signatures in TLS:
     - For public keys and digital signatures inside X.509 certificates, see the bullet point on X.509 below.
     - For digital signatures outside X.509 certificates and in the TLS 1.3 handshake directly, the data structures used follow the same encoding format as that used for X.509 certificates, namely simple concatenation of traditional and post-quantum signatures.

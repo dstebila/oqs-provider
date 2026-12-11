@@ -186,20 +186,38 @@ def populate(filename, config, delimiter, overwrite=False):
 # Component kinds of 'multi_hybrids' curves, by their name in 'with'
 MULTIKEM_CURVES = {'x25519': 'MULTIKEM_X25519', 'x448': 'MULTIKEM_X448'}
 
-# Every 'multi_hybrids' entry needs a 'name', and a name is used only once in
-# all of them
+# Every 'multi_hybrids' entry needs a 'name'. It is used only once in all of
+# them, is not the name (compared case-insensitively, as OpenSSL does) of any
+# KEM, hybrid or 'standard_name' either, and is a C identifier. Works on the
+# raw generate.yml, so that it can run before anything is written to it.
 def validate_multi_hybrid_names(all_kems):
-    seen = set()
+    others = {}
+    for kem in all_kems:
+        # Names of the KEM and its hybrids, without the 'multi_hybrids'
+        plain = {key: value for key, value in kem.items() if key != 'multi_hybrids'}
+        names = [name for _, _, name, _ in kem_code_point_slots(plain, old=True)]
+        extra_nids = kem.get('extra_nids') or {}
+        names += [entry['standard_name'] for entries in extra_nids.values()
+                  for entry in entries or [] if 'standard_name' in entry]
+        for name in names:
+            others.setdefault(str(name).lower(), name)
+    seen = {}
     for kem in all_kems:
         for entry in kem.get('multi_hybrids') or []:
             name = entry.get('name')
             if not name:
                 print(f"ERROR: {kem['name_group']} has a multi_hybrids entry without 'name'.")
                 exit(1)
-            if name in seen:
-                print(f"ERROR: multi_hybrids name {name} is used more than once.")
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(name)):
+                print(f"ERROR: multi_hybrids name {name} is not a valid C identifier.")
                 exit(1)
-            seen.add(name)
+            if str(name).lower() in others:
+                print(f"ERROR: multi_hybrids name {name} collides with {others[str(name).lower()]} (names are compared case-insensitively).")
+                exit(1)
+            if str(name).lower() in seen:
+                print(f"ERROR: multi_hybrids name {name} is used more than once (also as {seen[str(name).lower()]}, names are compared case-insensitively).")
+                exit(1)
+            seen[str(name).lower()] = name
 
 # Completes the 'multi_hybrids' entries of a KEM: 'components' lists the
 # components in wire order (the KEM itself, then those in 'with'), 'guards'
@@ -241,7 +259,6 @@ def load_config(include_disabled_sigs=False, include_disabled_kems=False):
     if not include_disabled_kems:
         config['kems'] = [kem for kem in config['kems'] if ('enable_kem' in kem and kem['enable_kem'])]
 
-    validate_multi_hybrid_names(all_kems)
     for kem in config['kems']:
         complete_multi_hybrids(kem, all_kems)
 
@@ -456,6 +473,7 @@ def validate_tls_code_points(config):
             print("  " + error)
         exit(1)
 
+validate_multi_hybrid_names(yaml.safe_load(file_get_contents(os.path.join('oqs-template', 'generate.yml'), encoding='utf-8'))['kems'])
 assign_auto_code_points(os.path.join('oqs-template', 'generate.yml'))
 full_config = load_config(include_disabled_sigs=True, include_disabled_kems=True)
 validate_alg_names(full_config)

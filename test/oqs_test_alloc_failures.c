@@ -144,7 +144,8 @@ int main(int argc, char *argv[]) {
         work_done |= test_alloc_failures_of_kem(name);
     }
 
-    // The multi-component hybrid kems allocate in oqs_multikem.c
+    // The multi-component hybrid kems allocate in oqs_multikem.c. This
+    // exercises the allocation failures of key generation only.
     target_file = "oqs_multikem.c";
     fail_nth = -1;
     algs = OSSL_PROVIDER_query_operation(oqsprov, OSSL_OP_KEM, &query_nocache);
@@ -157,9 +158,9 @@ int main(int argc, char *argv[]) {
 
     if (!work_done)
         fprintf(stderr,
-                cYELLOW "  No allocations intercepted in %s.\n"
-                        "  Nothing can be tested, skipping.\n" cNORM,
-                target_file);
+                cYELLOW "  No allocations intercepted in oqsprov_keys.c or "
+                        "oqs_multikem.c.\n"
+                        "  Nothing can be tested, skipping.\n" cNORM);
 
     OSSL_PROVIDER_unload(oqsprov);
     OSSL_LIB_CTX_free(libctx);

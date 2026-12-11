@@ -4,11 +4,11 @@
 
 * All algorithm names are lowercase: the CROSS and UOV variants have been renamed accordingly, e.g. `OV_Ip_pkc` to `ov_ip_pkc`. OIDs are unchanged, and OpenSSL matches algorithm names case-insensitively ([#852](https://github.com/open-quantum-safe/oqs-provider/pull/852)).
 * Added the NIST additional signatures round 3 candidates FAEST, SDitH, SQIsign and QR-UOV, as well as the AES variants of SNOVA. See [README.md](README.md) for which variants are enabled for TLS.
-* Added four multi-component hybrid KEM TLS groups following [draft-preussmattsson-tls-hqckem-03](https://www.ietf.org/archive/id/draft-preussmattsson-tls-hqckem-03.html): `HQCKEM192MLKEM768` (HQC-192 and ML-KEM-768), `HQCKEM256MLKEM1024` (HQC-256 and ML-KEM-1024), `HQCKEM192MLKEM768X25519` (HQC-192, ML-KEM-768 and X25519) and `HQCKEM256MLKEM1024X448` (HQC-256, ML-KEM-1024 and X448). Their shares and shared secrets are the concatenations, in this order, of those of their components. Details:
+* Added four multi-component hybrid KEM TLS groups implemented after [draft-preussmattsson-tls-hqckem-03](https://www.ietf.org/archive/id/draft-preussmattsson-tls-hqckem-03.html): `HQCKEM192MLKEM768` (HQC-192 and ML-KEM-768), `HQCKEM256MLKEM1024` (HQC-256 and ML-KEM-1024), `HQCKEM192MLKEM768X25519` (HQC-192, ML-KEM-768 and X25519) and `HQCKEM256MLKEM1024X448` (HQC-256, ML-KEM-1024 and X448). Their shares and shared secrets are the concatenations, in this order, of those of their components. Details:
   * The code points are provisional private use values (TBD6 to TBD9 in the draft) and will change when IANA assigns them. Each can be overridden with the environment variable `OQS_CODEPOINT_<GROUP>`, e.g. `OQS_CODEPOINT_HQCKEM192MLKEM768X25519`.
-  * They require `liboqs` 0.17.0 or later (HQC v5.1.0) and are only available if `liboqs` enables their components.
+  * They require `liboqs` 0.17.0 or later and are only available if `liboqs` enables their components. The HQC used is v5.1.0 as implemented by `liboqs`. It has not yet been verified that this matches the draft's HQC specification of 2026-10-12, so conformance with the draft is not claimed.
   * They are used in TLS 1.3 and DTLS 1.3 only. They have no OIDs and no PKCS#8/SPKI support.
-  * Two behaviours differ from the draft's alerts: a client that receives a server share of the wrong length sends `internal_error`, and a server whose X25519 or X448 result is all zero sends `internal_error`.
+  * The draft requires the `illegal_parameter` alert in these cases, but OpenSSL sends `internal_error` instead: a client that receives a server share of the wrong length; a server whose X25519 or X448 result is all zero (the client sent a low-order public key); and a client whose X25519 or X448 result is all zero (the server sent a low-order ciphertext).
 
 ### Breaking changes
 

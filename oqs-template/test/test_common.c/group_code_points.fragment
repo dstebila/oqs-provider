@@ -1,0 +1,15 @@
+
+/** \brief Default TLS code points of the groups of oqsprovider. Compiled-out
+ * and runtime-disabled groups are listed too. */
+const oqs_group_code_point kGroupCodePoints[] = {
+{%- for kem in config['kems'] if kem['enable_kem'] and kem['enable_tls'] %}
+    { "{{ kem['name_group'] }}", {{ kem['nid'] }} },
+  {%- for hybrid in kem['hybrids'] %}
+    { "{% if 'standard_name' in hybrid %}{{ hybrid['standard_name'] }}{% else %}{{ hybrid['hybrid_group'] }}_{{ kem['name_group'] }}{% endif %}", {{ hybrid['nid'] }} },
+  {%- endfor %}
+  {%- for mh in kem['multi_hybrids'] %}
+    { "{{ mh['name'] }}", {{ mh['nid'] }} },
+  {%- endfor %}
+{%- endfor %}
+    { NULL, 0 },
+};

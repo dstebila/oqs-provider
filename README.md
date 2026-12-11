@@ -75,7 +75,7 @@ In order to support parallel use of classic and quantum-safe cryptography
 this provider also provides different hybrid algorithms, combining classic
 and quantum-safe methods.
 There are two types of combinations:
-The Hybrids are listed above with a prefix denoting a classic algorithm, e.g., for elliptic curve: "p256_".
+The Hybrids are listed above with a prefix denoting a classic algorithm, e.g., for elliptic curve: "p256_". The exception are the `HQCKEM*` multi-component groups, which use the names of the Internet-Draft draft-preussmattsson-tls-hqckem instead.
 
 A full list of algorithms, their interoperability code points and OIDs as well
 as a method to dynamically adapt them, e.g., for interoperability testing are

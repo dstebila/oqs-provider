@@ -497,8 +497,8 @@ static int check_group_capability(const OSSL_PARAM params[], void *arg) {
     const OSSL_PARAM *p;
     const char *name = NULL, *alg = NULL, *env;
     char envname[64];
-    unsigned int id = 0;
-    int mintls = -1, maxtls = -1, mindtls = -1, is_kem = -1;
+    unsigned int id = 0, bits = 0;
+    int mintls = -1, maxtls = -1, mindtls = -1, maxdtls = -1, is_kem = -1;
 
     p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_NAME);
     if (p == NULL || !OSSL_PARAM_get_utf8_string_ptr(p, &name) ||
@@ -521,6 +521,18 @@ static int check_group_capability(const OSSL_PARAM params[], void *arg) {
     p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_MAX_TLS);
     if (p == NULL || !OSSL_PARAM_get_int(p, &maxtls) || maxtls != 0) {
         note("maximum TLS version is %#x", maxtls);
+        cap->ok = 0;
+    }
+    p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_MAX_DTLS);
+    if (p == NULL || !OSSL_PARAM_get_int(p, &maxdtls) || maxdtls != 0) {
+        note("maximum DTLS version is %#x", maxdtls);
+        cap->ok = 0;
+    }
+    p = OSSL_PARAM_locate_const(params,
+                                OSSL_CAPABILITY_TLS_GROUP_SECURITY_BITS);
+    if (p == NULL || !OSSL_PARAM_get_uint(p, &bits) ||
+        bits != (strncmp(c->group, "HQCKEM192", 9) == 0 ? 192u : 256u)) {
+        note("security bits are %u", bits);
         cap->ok = 0;
     }
     p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_MIN_DTLS);
@@ -728,6 +740,52 @@ end:
     return ok;
 }
 
+/* A server share whose ECDH public key is all zero (a small-order point) is
+ * not decapsulated: decapsulation fails and the output secret is all zero.
+ * The ML-KEM and HQC slices are valid here, and
+ * would decapsulate with implicit rejection anyway. Groups without an ECDH
+ * component pass trivially. */
+static int test_ecdh_zero_decaps(const hqckem_case *c) {
+    size_t n = ncomp(c), eclen, ctlen = 0, sslen = 0, ss2len, i;
+    unsigned char *ct = NULL, *ss = NULL;
+    unsigned char ss2[MAX_GROUP_SECRET];
+    EVP_PKEY *key = NULL;
+    int ok = 0;
+
+    if (!is_ecdh(c->comp[n - 1]))
+        return 1;
+    eclen = strcmp(c->comp[n - 1], "X25519") == 0 ? 32 : 56;
+    if ((key = group_keygen(c->group)) == NULL ||
+        !group_encaps(key, &ct, &ctlen, &ss, &sslen) ||
+        ctlen != c->server_share || ctlen <= eclen) {
+        note("key generation or encapsulation failed");
+        goto end;
+    }
+    memset(ct + ctlen - eclen, 0, eclen);
+    memset(ss2, 0xA5, sizeof(ss2));
+    ss2len = sizeof(ss2);
+    if (group_decaps(key, ct, ctlen, ss2, &ss2len) > 0) {
+        note("decapsulation of a zero %s public key succeeded", c->comp[n - 1]);
+        goto end;
+    }
+    ERR_clear_error(); /* the expected failure raised errors */
+    /* The provider clears the secret of the group, not the rest of the buffer
+     */
+    for (i = 0; i < c->shared_secret; i++)
+        if (ss2[i] != 0) {
+            note("output secret byte %zu is %#x, not zero, after failure", i,
+                 ss2[i]);
+            goto end;
+        }
+    ok = 1;
+
+end:
+    OPENSSL_free(ct);
+    OPENSSL_clear_free(ss, ss != NULL ? sslen : 0);
+    EVP_PKEY_free(key);
+    return ok;
+}
+
 /* Imports a key with EVP_PKEY_fromdata. Returns 1 if it succeeds. */
 static int try_import(const char *group, int selection,
                       const unsigned char *pub, size_t publen,
@@ -878,6 +936,7 @@ static const struct {
     {"bad share lengths", test_reject_bad_length},
     {"ML-KEM encapsulation key check", test_mlkem_ek_check},
     {"zero ECDH public key", test_ecdh_zero},
+    {"zero ECDH ciphertext", test_ecdh_zero_decaps},
     {"import", test_import},
     {"rejected set keeps the key", test_rejected_set_keeps_key},
 };

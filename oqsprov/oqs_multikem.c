@@ -234,12 +234,13 @@ int oqsx_mlkem_ek_check(const unsigned char *ek, size_t eklen) {
 
 /// ECDH components
 
-/* True if the buffer (of at most 64 bytes) is all zero, compared in constant
- * time with zeros */
+/* True if the buffer is all zero, compared in constant time with zeros. A
+ * buffer of more than 64 bytes is never expected, and counts as all zero so
+ * that it is rejected */
 static int multikem_all_zero(const unsigned char *buf, size_t len) {
     static const unsigned char zeros[64] = {0};
 
-    return len <= sizeof(zeros) && CRYPTO_memcmp(buf, zeros, len) == 0;
+    return len > sizeof(zeros) || CRYPTO_memcmp(buf, zeros, len) == 0;
 }
 
 /* Generates the key pair of ECDH component i into its slices of the public
