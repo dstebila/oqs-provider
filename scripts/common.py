@@ -12,7 +12,7 @@ key_exchanges_oqs = [
     # post-quantum + classical key exchanges
     'p256_efrodo640aes','x25519_efrodo640aes','p256_efrodo640shake','x25519_efrodo640shake','p384_efrodo976aes','x448_efrodo976aes','p384_efrodo976shake','x448_efrodo976shake','p521_efrodo1344aes','p521_efrodo1344shake','p256_frodo640aes','x25519_frodo640aes','p256_frodo640shake','x25519_frodo640shake','p384_frodo976aes','x448_frodo976aes','p384_frodo976shake','x448_frodo976shake','p521_frodo1344aes','p521_frodo1344shake','SecP256r1MLKEM512','x25519_mlkem512','bp256_mlkem512','p384_mlkem768','x448_mlkem768','bp384_mlkem768','X25519MLKEM768','SecP256r1MLKEM768','p521_mlkem1024','SecP384r1MLKEM1024','bp512_mlkem1024','p256_bikel1','x25519_bikel1','p384_bikel3','x448_bikel3','p521_bikel5','p256_hqc1','x25519_hqc1','p384_hqc3','x448_hqc3','p521_hqc5',
     # multi-component hybrid key exchanges
-    'HQCKEM192MLKEM768','HQCKEM256MLKEM1024',
+    'HQCKEM192MLKEM768','HQCKEM192MLKEM768X25519','HQCKEM256MLKEM1024','HQCKEM256MLKEM1024X448',
 ##### OQS_TEMPLATE_FRAGMENT_KEX_ALGS_END
 ]
 signatures_oqs = [

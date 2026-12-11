@@ -121,10 +121,12 @@ static OQS_GROUP_CONSTANTS oqs_group_list[] = {
     {65090, 192, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
     {65091, 192, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
     {65094, 192, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
+    {65096, 192, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
     {65092, 256, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
 
     {65093, 256, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
     {65095, 256, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
+    {65097, 256, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1},
     ///// OQS_TEMPLATE_FRAGMENT_GROUP_ASSIGNMENTS_END
 };
 
@@ -296,14 +298,22 @@ static const OSSL_PARAM oqs_param_group_list[][11] = {
     OQS_GROUP_ENTRY(HQCKEM192MLKEM768, HQCKEM192MLKEM768, HQCKEM192MLKEM768,
                     60),
 #endif
+#if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
+    OQS_GROUP_ENTRY(HQCKEM192MLKEM768X25519, HQCKEM192MLKEM768X25519,
+                    HQCKEM192MLKEM768X25519, 61),
+#endif
 #ifdef OQS_ENABLE_KEM_hqc_5
-    OQS_GROUP_ENTRY(hqc5, hqc5, hqc5, 61),
+    OQS_GROUP_ENTRY(hqc5, hqc5, hqc5, 62),
 
-    OQS_GROUP_ENTRY(p521_hqc5, p521_hqc5, p521_hqc5, 62),
+    OQS_GROUP_ENTRY(p521_hqc5, p521_hqc5, p521_hqc5, 63),
 #endif
 #if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
     OQS_GROUP_ENTRY(HQCKEM256MLKEM1024, HQCKEM256MLKEM1024, HQCKEM256MLKEM1024,
-                    63),
+                    64),
+#endif
+#if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
+    OQS_GROUP_ENTRY(HQCKEM256MLKEM1024X448, HQCKEM256MLKEM1024X448,
+                    HQCKEM256MLKEM1024X448, 65),
 #endif
     ///// OQS_TEMPLATE_FRAGMENT_GROUP_NAMES_END
 };
@@ -531,13 +541,19 @@ int oqs_patch_codepoints() {
     if (getenv("OQS_CODEPOINT_HQCKEM192MLKEM768"))
         oqs_group_list[60].group_id =
             atoi(getenv("OQS_CODEPOINT_HQCKEM192MLKEM768"));
+    if (getenv("OQS_CODEPOINT_HQCKEM192MLKEM768X25519"))
+        oqs_group_list[61].group_id =
+            atoi(getenv("OQS_CODEPOINT_HQCKEM192MLKEM768X25519"));
     if (getenv("OQS_CODEPOINT_HQC5"))
-        oqs_group_list[61].group_id = atoi(getenv("OQS_CODEPOINT_HQC5"));
+        oqs_group_list[62].group_id = atoi(getenv("OQS_CODEPOINT_HQC5"));
     if (getenv("OQS_CODEPOINT_P521_HQC5"))
-        oqs_group_list[62].group_id = atoi(getenv("OQS_CODEPOINT_P521_HQC5"));
+        oqs_group_list[63].group_id = atoi(getenv("OQS_CODEPOINT_P521_HQC5"));
     if (getenv("OQS_CODEPOINT_HQCKEM256MLKEM1024"))
-        oqs_group_list[63].group_id =
+        oqs_group_list[64].group_id =
             atoi(getenv("OQS_CODEPOINT_HQCKEM256MLKEM1024"));
+    if (getenv("OQS_CODEPOINT_HQCKEM256MLKEM1024X448"))
+        oqs_group_list[65].group_id =
+            atoi(getenv("OQS_CODEPOINT_HQCKEM256MLKEM1024X448"));
 
     if (getenv("OQS_CODEPOINT_MLDSA44"))
         oqs_sigalg_list[0].code_point = atoi(getenv("OQS_CODEPOINT_MLDSA44"));

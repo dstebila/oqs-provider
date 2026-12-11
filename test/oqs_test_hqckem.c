@@ -51,6 +51,18 @@ static const hqckem_case cases[] = {
      8805,
      15989,
      64},
+    {"HQCKEM192MLKEM768X25519",
+     {"hqc3", "ML-KEM-768", "X25519"},
+     {OQS_KEM_alg_hqc_3, OQS_KEM_alg_ml_kem_768},
+     5730,
+     10098,
+     96},
+    {"HQCKEM256MLKEM1024X448",
+     {"hqc5", "ML-KEM-1024", "X448"},
+     {OQS_KEM_alg_hqc_5, OQS_KEM_alg_ml_kem_1024},
+     8861,
+     16045,
+     120},
 };
 
 #define nelem(a) (sizeof(a) / sizeof((a)[0]))
@@ -659,6 +671,46 @@ end:
     return ok;
 }
 
+/* A client share whose ECDH public key is all zero (a small-order point,
+ * which gives an all-zero shared secret) is not encapsulated to. Groups
+ * without an ECDH component pass trivially. */
+static int test_ecdh_zero(const hqckem_case *c) {
+    size_t n = ncomp(c), pklen = 0, eclen;
+    unsigned char *pk = NULL, *ct = NULL, *ss = NULL;
+    size_t ctlen = 0, sslen = 0;
+    EVP_PKEY *key = NULL, *fresh = NULL;
+    int ok = 0;
+
+    if (!is_ecdh(c->comp[n - 1]))
+        return 1;
+    eclen = strcmp(c->comp[n - 1], "X25519") == 0 ? 32 : 56;
+    if ((key = group_keygen(c->group)) == NULL ||
+        (pklen = EVP_PKEY_get1_encoded_public_key(key, &pk)) <= eclen ||
+        (fresh = group_empty_key(c->group)) == NULL) {
+        note("key generation failed");
+        goto end;
+    }
+    memset(pk + pklen - eclen, 0, eclen);
+    if (EVP_PKEY_set1_encoded_public_key(fresh, pk, pklen) != 1) {
+        note("client share with a zero ECDH public key not set");
+        goto end;
+    }
+    if (group_encaps(fresh, &ct, &ctlen, &ss, &sslen)) {
+        note("encapsulation to a zero %s public key succeeded", c->comp[n - 1]);
+        goto end;
+    }
+    ERR_clear_error(); /* the expected failure raised errors */
+    ok = 1;
+
+end:
+    OPENSSL_free(pk);
+    OPENSSL_free(ct);
+    OPENSSL_clear_free(ss, ss != NULL ? sslen : 0);
+    EVP_PKEY_free(key);
+    EVP_PKEY_free(fresh);
+    return ok;
+}
+
 static const struct {
     const char *name;
     int (*run)(const hqckem_case *c);
@@ -669,6 +721,7 @@ static const struct {
     {"TLS group capability", test_group_capability},
     {"bad share lengths", test_reject_bad_length},
     {"ML-KEM encapsulation key check", test_mlkem_ek_check},
+    {"zero ECDH public key", test_ecdh_zero},
 };
 
 int main(int argc, char *argv[]) {

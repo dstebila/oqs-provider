@@ -3087,10 +3087,14 @@ extern const OSSL_DISPATCH oqs_hqc3_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_ecp_p384_hqc3_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_ecx_x448_hqc3_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_multikem_HQCKEM192MLKEM768_keymgmt_functions[];
+extern const OSSL_DISPATCH
+    oqs_multikem_HQCKEM192MLKEM768X25519_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_hqc5_keymgmt_functions[];
 
 extern const OSSL_DISPATCH oqs_ecp_p521_hqc5_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_multikem_HQCKEM256MLKEM1024_keymgmt_functions[];
+extern const OSSL_DISPATCH
+    oqs_multikem_HQCKEM256MLKEM1024X448_keymgmt_functions[];
 ///// OQS_TEMPLATE_FRAGMENT_ALG_FUNCTIONS_END
 
 /* BIO function declarations */

@@ -15,6 +15,7 @@
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
+#include <openssl/evp.h>
 #include <openssl/params.h>
 #include <string.h>
 
@@ -64,6 +65,12 @@ typedef struct {
     char *propq;
     int selection;
 } OQSX_MULTIKEM_GEN_CTX;
+
+/* Curve name and key and secret length (bytes) of an ECDH component */
+static const char *multikem_curve(multikem_kind kind, size_t *len) {
+    *len = (kind == MULTIKEM_X25519) ? 32 : 56;
+    return (kind == MULTIKEM_X25519) ? "X25519" : "X448";
+}
 
 static size_t multikem_sum(const size_t len[], size_t n) {
     size_t i, sum = 0;
@@ -117,10 +124,15 @@ static OQSX_MULTIKEM_KEY *multikem_key_new(OSSL_LIB_CTX *libctx,
     for (i = 0; i < grp->ncomp; i++) {
         OQS_KEM *kem;
 
-        /* ECDH components are not supported yet */
         if (grp->comp[i].kind != MULTIKEM_OQS) {
-            ERR_raise(ERR_LIB_USER, OQSPROV_R_UNSUPPORTED);
-            goto err;
+            size_t len;
+
+            /* ECDH: the keys, the ephemeral public key (the ciphertext) and
+             * the shared secret are all as long as the curve's public key */
+            multikem_curve(grp->comp[i].kind, &len);
+            key->pk_len[i] = key->sk_len[i] = key->ct_len[i] = key->ss_len[i] =
+                len;
+            continue;
         }
         if ((kem = key->kem[i] = OQS_KEM_new(grp->comp[i].oqs_alg)) == NULL) {
             ERR_raise(ERR_LIB_USER, OQSPROV_R_LIB_CREATE_ERR);
@@ -220,6 +232,104 @@ int oqsx_mlkem_ek_check(const unsigned char *ek, size_t eklen) {
     return 1;
 }
 
+/// ECDH components
+
+/* True if the buffer (of at most 64 bytes) is all zero, compared in constant
+ * time with zeros */
+static int multikem_all_zero(const unsigned char *buf, size_t len) {
+    static const unsigned char zeros[64] = {0};
+
+    return len <= sizeof(zeros) && CRYPTO_memcmp(buf, zeros, len) == 0;
+}
+
+/* Generates the key pair of ECDH component i into its slices of the public
+ * and private keys */
+static int multikem_ecdh_keygen(const OQSX_MULTIKEM_KEY *key, size_t i,
+                                unsigned char *pk, unsigned char *sk) {
+    size_t len, pklen = key->pk_len[i], sklen = key->sk_len[i];
+    EVP_PKEY *pkey;
+    int ok;
+
+    pkey = EVP_PKEY_Q_keygen(key->libctx, key->propq,
+                             multikem_curve(key->grp->comp[i].kind, &len));
+    ok = pkey != NULL && EVP_PKEY_get_raw_public_key(pkey, pk, &pklen) > 0 &&
+         pklen == key->pk_len[i] &&
+         EVP_PKEY_get_raw_private_key(pkey, sk, &sklen) > 0 &&
+         sklen == key->sk_len[i];
+    EVP_PKEY_free(pkey);
+    if (!ok)
+        ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
+    return ok;
+}
+
+/* Derives the secret of ECDH component i from a private and a public key into
+ * ss (ss_len[i] bytes), and rejects an all-zero secret */
+static int multikem_ecdh_derive(const OQSX_MULTIKEM_KEY *key, size_t i,
+                                EVP_PKEY *priv, EVP_PKEY *peer,
+                                unsigned char *ss) {
+    EVP_PKEY_CTX *ctx;
+    size_t sslen = key->ss_len[i];
+    int ok;
+
+    ok = (ctx = EVP_PKEY_CTX_new_from_pkey(key->libctx, priv, key->propq)) !=
+             NULL &&
+         EVP_PKEY_derive_init(ctx) > 0 &&
+         EVP_PKEY_derive_set_peer(ctx, peer) > 0 &&
+         EVP_PKEY_derive(ctx, ss, &sslen) > 0 && sslen == key->ss_len[i] &&
+         !multikem_all_zero(ss, sslen);
+    EVP_PKEY_CTX_free(ctx);
+    if (!ok)
+        ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
+    return ok;
+}
+
+/* Encapsulation to the public key pk of ECDH component i: ct is the public
+ * key of a fresh ephemeral key, which lives only in this call */
+static int multikem_ecdh_encaps(const OQSX_MULTIKEM_KEY *key, size_t i,
+                                const unsigned char *pk, unsigned char *ct,
+                                unsigned char *ss) {
+    const char *curve;
+    size_t len, ctlen = key->ct_len[i];
+    EVP_PKEY *peer, *eph = NULL;
+    int ok;
+
+    curve = multikem_curve(key->grp->comp[i].kind, &len);
+    peer = EVP_PKEY_new_raw_public_key_ex(key->libctx, curve, key->propq, pk,
+                                          key->pk_len[i]);
+    ok = peer != NULL &&
+         (eph = EVP_PKEY_Q_keygen(key->libctx, key->propq, curve)) != NULL &&
+         EVP_PKEY_get_raw_public_key(eph, ct, &ctlen) > 0 &&
+         ctlen == key->ct_len[i] && multikem_ecdh_derive(key, i, eph, peer, ss);
+    EVP_PKEY_free(eph);
+    EVP_PKEY_free(peer);
+    if (!ok)
+        ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
+    return ok;
+}
+
+/* Decapsulation of ct with the private key sk of ECDH component i */
+static int multikem_ecdh_decaps(const OQSX_MULTIKEM_KEY *key, size_t i,
+                                const unsigned char *sk,
+                                const unsigned char *ct, unsigned char *ss) {
+    const char *curve;
+    size_t len;
+    EVP_PKEY *priv, *peer = NULL;
+    int ok;
+
+    curve = multikem_curve(key->grp->comp[i].kind, &len);
+    priv = EVP_PKEY_new_raw_private_key_ex(key->libctx, curve, key->propq, sk,
+                                           key->sk_len[i]);
+    ok = priv != NULL &&
+         (peer = EVP_PKEY_new_raw_public_key_ex(key->libctx, curve, key->propq,
+                                                ct, key->ct_len[i])) != NULL &&
+         multikem_ecdh_derive(key, i, priv, peer, ss);
+    EVP_PKEY_free(priv);
+    EVP_PKEY_free(peer);
+    if (!ok)
+        ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
+    return ok;
+}
+
 /// Key generation
 
 static void multikem_gen_cleanup(void *vgctx) {
@@ -299,8 +409,11 @@ static void *multikem_gen(void *vgctx, OSSL_CALLBACK *cb, void *cbarg) {
         goto err;
     }
     for (i = 0; i < key->grp->ncomp; i++) {
-        if (OQS_KEM_keypair(key->kem[i], key->pub + pkoff, key->priv + skoff) !=
-            OQS_SUCCESS) {
+        if (key->kem[i] == NULL
+                ? !multikem_ecdh_keygen(key, i, key->pub + pkoff,
+                                        key->priv + skoff)
+                : OQS_KEM_keypair(key->kem[i], key->pub + pkoff,
+                                  key->priv + skoff) != OQS_SUCCESS) {
             ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
             goto err;
         }
@@ -605,9 +718,11 @@ static int multikem_encaps(void *vctx, unsigned char *out, size_t *outlen,
     }
 
     for (i = 0; i < key->grp->ncomp; i++) {
-        if (key->kem[i] == NULL ||
-            OQS_KEM_encaps(key->kem[i], out + ctoff, secret + ssoff,
-                           key->pub + pkoff) != OQS_SUCCESS) {
+        if (key->kem[i] == NULL
+                ? !multikem_ecdh_encaps(key, i, key->pub + pkoff, out + ctoff,
+                                        secret + ssoff)
+                : OQS_KEM_encaps(key->kem[i], out + ctoff, secret + ssoff,
+                                 key->pub + pkoff) != OQS_SUCCESS) {
             ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
             goto err;
         }
@@ -656,9 +771,11 @@ static int multikem_decaps(void *vctx, unsigned char *out, size_t *outlen,
     }
 
     for (i = 0; i < key->grp->ncomp; i++) {
-        if (key->kem[i] == NULL ||
-            OQS_KEM_decaps(key->kem[i], out + ssoff, in + ctoff,
-                           key->priv + skoff) != OQS_SUCCESS) {
+        if (key->kem[i] == NULL
+                ? !multikem_ecdh_decaps(key, i, key->priv + skoff, in + ctoff,
+                                        out + ssoff)
+                : OQS_KEM_decaps(key->kem[i], out + ssoff, in + ctoff,
+                                 key->priv + skoff) != OQS_SUCCESS) {
             ERR_raise(ERR_LIB_USER, OQSPROV_R_INTERNAL_ERROR);
             goto err;
         }
@@ -735,6 +852,16 @@ static const OQSX_MULTIKEM_GROUP multikem_HQCKEM192MLKEM768 = {
      {MULTIKEM_OQS, OQS_KEM_alg_ml_kem_768}}};
 MAKE_MULTIKEM_KEYMGMT_FUNCTIONS(HQCKEM192MLKEM768)
 #endif
+#if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
+static const OQSX_MULTIKEM_GROUP multikem_HQCKEM192MLKEM768X25519 = {
+    "HQCKEM192MLKEM768X25519",
+    192,
+    3,
+    {{MULTIKEM_OQS, OQS_KEM_alg_hqc_3},
+     {MULTIKEM_OQS, OQS_KEM_alg_ml_kem_768},
+     {MULTIKEM_X25519, NULL}}};
+MAKE_MULTIKEM_KEYMGMT_FUNCTIONS(HQCKEM192MLKEM768X25519)
+#endif
 #if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
 static const OQSX_MULTIKEM_GROUP multikem_HQCKEM256MLKEM1024 = {
     "HQCKEM256MLKEM1024",
@@ -743,5 +870,15 @@ static const OQSX_MULTIKEM_GROUP multikem_HQCKEM256MLKEM1024 = {
     {{MULTIKEM_OQS, OQS_KEM_alg_hqc_5},
      {MULTIKEM_OQS, OQS_KEM_alg_ml_kem_1024}}};
 MAKE_MULTIKEM_KEYMGMT_FUNCTIONS(HQCKEM256MLKEM1024)
+#endif
+#if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
+static const OQSX_MULTIKEM_GROUP multikem_HQCKEM256MLKEM1024X448 = {
+    "HQCKEM256MLKEM1024X448",
+    256,
+    3,
+    {{MULTIKEM_OQS, OQS_KEM_alg_hqc_5},
+     {MULTIKEM_OQS, OQS_KEM_alg_ml_kem_1024},
+     {MULTIKEM_X448, NULL}}};
+MAKE_MULTIKEM_KEYMGMT_FUNCTIONS(HQCKEM256MLKEM1024X448)
 #endif
 ///// OQS_TEMPLATE_FRAGMENT_MULTIKEM_GROUPS_END

@@ -1136,12 +1136,18 @@ static const OSSL_ALGORITHM oqsprovider_asym_kems[] = {
 #if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
     MULTIKEMALG(HQCKEM192MLKEM768, 192)
 #endif
+#if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
+    MULTIKEMALG(HQCKEM192MLKEM768X25519, 192)
+#endif
 #ifdef OQS_ENABLE_KEM_hqc_5
     KEMBASEALG(hqc5, 256)
     KEMHYBALG(p521_hqc5, 256)
 #endif
 #if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
     MULTIKEMALG(HQCKEM256MLKEM1024, 256)
+#endif
+#if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
+    MULTIKEMALG(HQCKEM256MLKEM1024X448, 256)
 #endif
     // clang-format on
     ///// OQS_TEMPLATE_FRAGMENT_KEM_FUNCTIONS_END
@@ -1501,6 +1507,9 @@ static const OSSL_ALGORITHM
 #if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
     MULTIKEMKMALG(HQCKEM192MLKEM768, 192)
 #endif
+#if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
+    MULTIKEMKMALG(HQCKEM192MLKEM768X25519, 192)
+#endif
 #ifdef OQS_ENABLE_KEM_hqc_5
     KEMKMALG(hqc5, 256)
 
@@ -1509,6 +1518,9 @@ static const OSSL_ALGORITHM
 #endif
 #if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
     MULTIKEMKMALG(HQCKEM256MLKEM1024, 256)
+#endif
+#if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
+    MULTIKEMKMALG(HQCKEM256MLKEM1024X448, 256)
 #endif
             // clang-format on
             ///// OQS_TEMPLATE_FRAGMENT_KEYMGMT_FUNCTIONS_END

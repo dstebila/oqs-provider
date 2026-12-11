@@ -116,9 +116,11 @@
 | HQC            | v5.1.0                                                | hqc3            | 4            |                    3 | 65090        | secp384_r1                       |
 | HQC            | v5.1.0                                                | hqc3            | 4            |                    3 | 65091        | x448                             |
 | HQC            | v5.1.0                                                | hqc3            | 4            |                    3 | 65094        | HQCKEM192MLKEM768                |
+| HQC            | v5.1.0                                                | hqc3            | 4            |                    3 | 65096        | HQCKEM192MLKEM768X25519          |
 | HQC            | v5.1.0                                                | hqc5            | 4            |                    5 | 65092        |                                  |
 | HQC            | v5.1.0                                                | hqc5            | 4            |                    5 | 65093        | secp521_r1                       |
 | HQC            | v5.1.0                                                | hqc5            | 4            |                    5 | 65095        | HQCKEM256MLKEM1024               |
+| HQC            | v5.1.0                                                | hqc5            | 4            |                    5 | 65097        | HQCKEM256MLKEM1024X448           |
 | ML-KEM         | ML-KEM                                                | mlkem1024       | FIPS203      |                    5 | 0x11ED       | secp384_r1                       |
 | ML-KEM         | ML-KEM                                                | mlkem1024       | FIPS203      |                    5 | 514          |                                  |
 | ML-KEM         | ML-KEM                                                | mlkem1024       | FIPS203      |                    5 | 65058        | bp512                            |

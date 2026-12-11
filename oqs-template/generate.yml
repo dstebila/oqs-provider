@@ -634,6 +634,10 @@ kems:
       - name: 'HQCKEM192MLKEM768'
         with: ['mlkem768']
         nid: '65094'
+# (TBD8)
+      - name: 'HQCKEM192MLKEM768X25519'
+        with: ['mlkem768', 'x25519']
+        nid: '65096'
   -
     family: 'HQC'
     name_group: 'hqc5'
@@ -671,6 +675,10 @@ kems:
       - name: 'HQCKEM256MLKEM1024'
         with: ['mlkem1024']
         nid: '65095'
+# (TBD9)
+      - name: 'HQCKEM256MLKEM1024X448'
+        with: ['mlkem1024', 'x448']
+        nid: '65097'
 
 kem_nid_end: '0x0250'
 kem_nid_hybrid_end: '0x2FFF'
