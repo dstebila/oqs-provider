@@ -186,6 +186,21 @@ def populate(filename, config, delimiter, overwrite=False):
 # Component kinds of 'multi_hybrids' curves, by their name in 'with'
 MULTIKEM_CURVES = {'x25519': 'MULTIKEM_X25519', 'x448': 'MULTIKEM_X448'}
 
+# Every 'multi_hybrids' entry needs a 'name', and a name is used only once in
+# all of them
+def validate_multi_hybrid_names(all_kems):
+    seen = set()
+    for kem in all_kems:
+        for entry in kem.get('multi_hybrids') or []:
+            name = entry.get('name')
+            if not name:
+                print(f"ERROR: {kem['name_group']} has a multi_hybrids entry without 'name'.")
+                exit(1)
+            if name in seen:
+                print(f"ERROR: multi_hybrids name {name} is used more than once.")
+                exit(1)
+            seen.add(name)
+
 # Completes the 'multi_hybrids' entries of a KEM: 'components' lists the
 # components in wire order (the KEM itself, then those in 'with'), 'guards'
 # the liboqs build flags of the liboqs components. 'with' names other KEMs of
@@ -226,6 +241,7 @@ def load_config(include_disabled_sigs=False, include_disabled_kems=False):
     if not include_disabled_kems:
         config['kems'] = [kem for kem in config['kems'] if ('enable_kem' in kem and kem['enable_kem'])]
 
+    validate_multi_hybrid_names(all_kems)
     for kem in config['kems']:
         complete_multi_hybrids(kem, all_kems)
 

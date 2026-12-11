@@ -1,0 +1,10 @@
+
+/** \brief List of multi-component hybrid KEMs. */
+const char *kMultiHybridKEMAlgorithms[] = {
+{%- for kem in config['kems'] if kem['enable_kem'] and kem['enable_tls'] %}
+  {%- for mh in kem['multi_hybrids'] %}
+    "{{ mh['name'] }}",
+  {%- endfor %}
+{%- endfor %}
+NULL,
+};

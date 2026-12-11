@@ -10,6 +10,13 @@
 {%- if not loop.last %}, {% endif -%}
     {%- endfor -%}
 {%- endfor %}
+{%- set multi_names = [] %}
+{%- for kem in config['kems'] if kem['enable_kem'] and kem['enable_tls'] %}
+{%- for mh in kem['multi_hybrids'] %}{% do multi_names.append(mh['name']) %}{% endfor %}
+{%- endfor %}
+{%- if multi_names %}
+- **Multi-component hybrids**:`{{ multi_names | join('`, `') }}`
+{%- endif %}
 
 ### Signature algorithms
 {% for sig in config['sigs'] %}

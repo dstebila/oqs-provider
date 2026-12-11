@@ -354,8 +354,10 @@ static int test_encaps_order(const hqckem_case *c) {
         }
         cpklen += comp_pklen[i];
     }
-    if ((cpk = OPENSSL_malloc(cpklen)) == NULL)
+    if ((cpk = OPENSSL_malloc(cpklen)) == NULL) {
+        note("memory allocation failed");
         goto end;
+    }
     for (i = 0, off = 0; i < n; off += comp_pklen[i], i++)
         memcpy(cpk + off, comp_pk[i], comp_pklen[i]);
 
@@ -436,13 +438,20 @@ static int test_decaps_order(const hqckem_case *c) {
         ctlen += comp_ctlen[i];
         sslen += comp_sslen[i];
     }
-    if (cpklen != pklen || sslen > sizeof(ss2)) {
+    if (cpklen != pklen) {
         note("client share is %zu bytes, its components %zu", cpklen, pklen);
         goto end;
     }
-    if ((ct = OPENSSL_malloc(ctlen)) == NULL ||
-        (ss = OPENSSL_malloc(sslen)) == NULL)
+    if (sslen > sizeof(ss2)) {
+        note("shared secret of %zu bytes does not fit the %zu byte buffer",
+             sslen, sizeof(ss2));
         goto end;
+    }
+    if ((ct = OPENSSL_malloc(ctlen)) == NULL ||
+        (ss = OPENSSL_malloc(sslen)) == NULL) {
+        note("memory allocation failed");
+        goto end;
+    }
     for (i = 0; i < n; i++) {
         size_t comp_ctlen_out = comp_ctlen[i], comp_sslen_out = comp_sslen[i];
 
@@ -581,8 +590,10 @@ static int test_reject_bad_length(const hqckem_case *c) {
         goto end;
     }
     if ((longpk = OPENSSL_zalloc(pklen + 1)) == NULL ||
-        (longct = OPENSSL_zalloc(ctlen + 1)) == NULL)
+        (longct = OPENSSL_zalloc(ctlen + 1)) == NULL) {
+        note("memory allocation failed");
         goto end;
+    }
     memcpy(longpk, pk, pklen);
     memcpy(longct, ct, ctlen);
 
@@ -640,10 +651,16 @@ static int test_mlkem_ek_check(const hqckem_case *c) {
         EVP_PKEY_free(tmp);
         if (!is_mlkem(c->comp[i]))
             continue;
-        if (off + comp_pklen > pklen ||
-            (bad = OPENSSL_memdup(pk, pklen)) == NULL ||
-            (fresh = group_empty_key(c->group)) == NULL)
+        if (off + comp_pklen > pklen) {
+            note("%s: public key slice %zu is beyond the client share",
+                 c->comp[i], i);
             goto end;
+        }
+        if ((bad = OPENSSL_memdup(pk, pklen)) == NULL ||
+            (fresh = group_empty_key(c->group)) == NULL) {
+            note("memory allocation or key generation failed");
+            goto end;
+        }
         /* The first coefficient becomes 4095, not less than q = 3329 */
         bad[off] = 0xFF;
         bad[off + 1] |= 0x0F;
@@ -711,6 +728,145 @@ end:
     return ok;
 }
 
+/* Imports a key with EVP_PKEY_fromdata. Returns 1 if it succeeds. */
+static int try_import(const char *group, int selection,
+                      const unsigned char *pub, size_t publen,
+                      const unsigned char *priv, size_t privlen) {
+    EVP_PKEY_CTX *ctx;
+    EVP_PKEY *key = NULL;
+    OSSL_PARAM params[3], *p = params;
+    int ok;
+
+    if (pub != NULL)
+        *p++ = OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY,
+                                                 (unsigned char *)pub, publen);
+    if (priv != NULL)
+        *p++ = OSSL_PARAM_construct_octet_string(
+            OSSL_PKEY_PARAM_PRIV_KEY, (unsigned char *)priv, privlen);
+    *p = OSSL_PARAM_construct_end();
+    ok = (ctx = EVP_PKEY_CTX_new_from_name(libctx, group, OQSPROV_PROPQ)) !=
+             NULL &&
+         EVP_PKEY_fromdata_init(ctx) > 0 &&
+         EVP_PKEY_fromdata(ctx, &key, selection, params) > 0;
+    EVP_PKEY_CTX_free(ctx);
+    EVP_PKEY_free(key);
+    return ok;
+}
+
+/* Importing a key (EVP_PKEY_fromdata) fails for a public key one byte short,
+ * for an ML-KEM encapsulation key that fails the modulus check, and for a
+ * private key without a public key; a valid key pair imports. */
+static int test_import(const hqckem_case *c) {
+    size_t n = ncomp(c), i, off = 0, pklen = 0, skbuflen = 0, skbuf_got = 0;
+    size_t comp_pklen, comp_ctlen, comp_sslen;
+    unsigned char *pk = NULL, *bad = NULL, *sk = NULL;
+    EVP_PKEY *key = NULL, *tmp;
+    int ok = 0;
+
+    if ((key = group_keygen(c->group)) == NULL ||
+        (pklen = EVP_PKEY_get1_encoded_public_key(key, &pk)) == 0 ||
+        !EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_PRIV_KEY, NULL, 0,
+                                         &skbuflen) ||
+        (sk = OPENSSL_secure_malloc(skbuflen)) == NULL ||
+        !EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_PRIV_KEY, sk,
+                                         skbuflen, &skbuf_got)) {
+        note("key generation or private key export failed");
+        goto end;
+    }
+    if (!try_import(c->group, EVP_PKEY_KEYPAIR, pk, pklen, sk, skbuf_got)) {
+        note("valid key pair not imported");
+        goto end;
+    }
+    if (try_import(c->group, EVP_PKEY_PUBLIC_KEY, pk, pklen - 1, NULL, 0)) {
+        note("public key one byte short imported");
+        goto end;
+    }
+    if (try_import(c->group, EVP_PKEY_KEYPAIR, NULL, 0, sk, skbuf_got)) {
+        note("private key without a public key imported");
+        goto end;
+    }
+    for (i = 0; i < n; i++, off += comp_pklen) {
+        tmp = component_keygen(c->comp[i], NULL, &comp_pklen, &comp_ctlen,
+                               &comp_sslen);
+        if (tmp == NULL) {
+            note("%s: key generation failed", c->comp[i]);
+            goto end;
+        }
+        EVP_PKEY_free(tmp);
+        if (!is_mlkem(c->comp[i]))
+            continue;
+        if (off + comp_pklen > pklen) {
+            note("%s: public key slice %zu is beyond the client share",
+                 c->comp[i], i);
+            goto end;
+        }
+        if ((bad = OPENSSL_memdup(pk, pklen)) == NULL) {
+            note("memory allocation failed");
+            goto end;
+        }
+        /* The first coefficient becomes 4095, not less than q = 3329 */
+        bad[off] = 0xFF;
+        bad[off + 1] |= 0x0F;
+        if (try_import(c->group, EVP_PKEY_PUBLIC_KEY, bad, pklen, NULL, 0)) {
+            note("%s key with a coefficient of 4095 imported", c->comp[i]);
+            goto end;
+        }
+        OPENSSL_free(bad);
+        bad = NULL;
+    }
+    ERR_clear_error(); /* the expected failures raised errors */
+    ok = 1;
+
+end:
+    OPENSSL_free(pk);
+    OPENSSL_free(bad);
+    OPENSSL_secure_clear_free(sk, skbuflen);
+    EVP_PKEY_free(key);
+    return ok;
+}
+
+/* A rejected client share (of the wrong length) set on a full key pair leaves
+ * the key as it was: decapsulation still returns the original secret. */
+static int test_rejected_set_keeps_key(const hqckem_case *c) {
+    EVP_PKEY *key = NULL;
+    unsigned char *pk = NULL, *pk2 = NULL, *ct = NULL, *ss = NULL;
+    unsigned char ss2[MAX_GROUP_SECRET];
+    size_t pklen, pk2len, ctlen = 0, sslen = 0, ss2len = sizeof(ss2);
+    int ok = 0;
+
+    if ((key = group_keygen(c->group)) == NULL ||
+        (pklen = EVP_PKEY_get1_encoded_public_key(key, &pk)) == 0 ||
+        !group_encaps(key, &ct, &ctlen, &ss, &sslen)) {
+        note("key generation or encapsulation failed");
+        goto end;
+    }
+    if (EVP_PKEY_set1_encoded_public_key(key, pk, pklen - 1) > 0) {
+        note("client share one byte short accepted");
+        goto end;
+    }
+    ERR_clear_error(); /* the expected failure raised errors */
+    pk2len = EVP_PKEY_get1_encoded_public_key(key, &pk2);
+    if (pk2len != pklen || memcmp(pk, pk2, pklen) != 0) {
+        note("public key changed by a rejected set");
+        goto end;
+    }
+    if (group_decaps(key, ct, ctlen, ss2, &ss2len) <= 0 || ss2len != sslen ||
+        memcmp(ss, ss2, sslen) != 0) {
+        note("decapsulation after a rejected set does not return the secret");
+        goto end;
+    }
+    ok = 1;
+
+end:
+    OPENSSL_free(pk);
+    OPENSSL_free(pk2);
+    OPENSSL_free(ct);
+    OPENSSL_clear_free(ss, ss != NULL ? sslen : 0);
+    OPENSSL_cleanse(ss2, sizeof(ss2));
+    EVP_PKEY_free(key);
+    return ok;
+}
+
 static const struct {
     const char *name;
     int (*run)(const hqckem_case *c);
@@ -722,6 +878,8 @@ static const struct {
     {"bad share lengths", test_reject_bad_length},
     {"ML-KEM encapsulation key check", test_mlkem_ek_check},
     {"zero ECDH public key", test_ecdh_zero},
+    {"import", test_import},
+    {"rejected set keeps the key", test_rejected_set_keeps_key},
 };
 
 int main(int argc, char *argv[]) {

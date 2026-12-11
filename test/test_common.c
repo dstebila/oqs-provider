@@ -192,6 +192,16 @@ const char *kHybridKEMAlgorithms[] = {
     "p521_hqc5",           NULL,
 }; ///// OQS_TEMPLATE_FRAGMENT_HYBRID_KEM_ALGS_END
 
+///// OQS_TEMPLATE_FRAGMENT_MULTI_HYBRID_KEM_ALGS_START
+/** \brief List of multi-component hybrid KEMs. */
+const char *kMultiHybridKEMAlgorithms[] = {
+    "HQCKEM192MLKEM768",
+    "HQCKEM192MLKEM768X25519",
+    "HQCKEM256MLKEM1024",
+    "HQCKEM256MLKEM1024X448",
+    NULL,
+}; ///// OQS_TEMPLATE_FRAGMENT_MULTI_HYBRID_KEM_ALGS_END
+
 void hexdump(const void *ptr, size_t len) {
     const unsigned char *p = ptr;
     size_t i, j;
@@ -287,6 +297,10 @@ int is_signature_algorithm_hybrid(const char *_alg_) {
 
 int is_kem_algorithm_hybrid(const char *_alg_) {
     return is_string_in_list(kHybridKEMAlgorithms, _alg_);
+}
+
+int is_kem_algorithm_multi_hybrid(const char *_alg_) {
+    return is_string_in_list(kMultiHybridKEMAlgorithms, _alg_);
 }
 
 #if defined OQS_VERSION_MINOR &&                                               \

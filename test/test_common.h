@@ -79,6 +79,15 @@ int does_signature_algorithm_support_ctx_str(const char *_alg_);
  * \returns 1 if hybrid, else 0. */
 int is_kem_algorithm_hybrid(const char *_alg_);
 
+/** \brief Indicates if a kem algorithm is a multi-component hybrid (such as
+ * HQCKEM192MLKEM768) or not. These are not in the list of hybrids of
+ * is_kem_algorithm_hybrid.
+ *
+ * \param alg Algorithm name.
+ *
+ * \returns 1 if multi-component hybrid, else 0. */
+int is_kem_algorithm_multi_hybrid(const char *_alg_);
+
 /** \brief Extracts an octet string from a parameter of an EVP_PKEY.
  *
  * \param key The EVP_PKEY;

@@ -27,15 +27,18 @@ Any PR changing this default must include all files changed by `generate.py`.
 Each entry has:
 
 - `name`: the TLS group name, which is also the name of the group's key management and KEM. It is used as given, so it need not be lowercase.
-- `with`: one or two further components, in wire order. Each is the `name_group` of another KEM in `generate.yml`, or the curve `x25519` or `x448`. A curve must come last. The provider does not support curve components yet: keys of a group with one cannot be created.
+- `with`: one or two further components, in wire order. Each is the `name_group` of another KEM in `generate.yml`, or the curve `x25519` or `x448`. A curve must come last. A curve component is an X25519 or X448 key exchange, whose public key, private key, ciphertext (the ephemeral public key) and shared secret are 32 (`x25519`) or 56 (`x448`) bytes.
 - `nid`: the TLS code point, under the same rules as the other KEM code points (`'auto'` assigns one; `iana: true` allows one outside the private use range).
 
-A group is built only if liboqs enables all its liboqs components, and it takes the bit security of the KEM it is on. For example, this entry on the `hqc3` KEM defines the group `HQCKEM192MLKEM768`, HQC-192 followed by ML-KEM-768:
+A group is built only if liboqs enables all its liboqs components, and it takes the bit security of the KEM it is on. For example, this entry on the `hqc3` KEM defines the groups `HQCKEM192MLKEM768`, HQC-192 followed by ML-KEM-768, and `HQCKEM192MLKEM768X25519`, which adds X25519:
 
 ```yaml
     multi_hybrids:
       - name: 'HQCKEM192MLKEM768'
         with: ['mlkem768']
+        nid: 'auto'
+      - name: 'HQCKEM192MLKEM768X25519'
+        with: ['mlkem768', 'x25519']
         nid: 'auto'
 ```
 

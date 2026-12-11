@@ -64,6 +64,27 @@ int test_alloc_failures(const char *algname) {
     return testresult;
 }
 
+// Fails each allocation of target_file in turn during the operations of a
+// kem. Returns 1 if there were allocations to fail.
+static int test_alloc_failures_of_kem(const char *name) {
+    long allocs;
+
+    fprintf(stderr, cGREEN "  Testing kem algorithm %s\n" cNORM, name);
+    // This counts the number of allocations in the target file
+    hits = 0;
+    fail_nth = -1;
+    test_alloc_failures(name);
+    allocs = hits;
+    if (allocs == 0)
+        return 0;
+
+    for (fail_nth = 0; fail_nth < allocs; ++fail_nth) {
+        hits = 0;
+        test_alloc_failures(name);
+    }
+    return 1;
+}
+
 // This test is meant to crash with either a NULL pointer access or
 // some address sanitizer error if malloc failures aren't handled
 int main(int argc, char *argv[]) {
@@ -120,22 +141,18 @@ int main(int argc, char *argv[]) {
         const char *name = algs->algorithm_names;
         if (!is_kem_algorithm_hybrid(name))
             continue;
+        work_done |= test_alloc_failures_of_kem(name);
+    }
 
-        fprintf(stderr, cGREEN "  Testing kem algorithm %s\n" cNORM, name);
-        // This counts the number of allocations in the target file
-        hits = 0;
-        fail_nth = -1;
-        test_alloc_failures(name);
-        long allocs = hits;
-        if (allocs == 0)
+    // The multi-component hybrid kems allocate in oqs_multikem.c
+    target_file = "oqs_multikem.c";
+    fail_nth = -1;
+    algs = OSSL_PROVIDER_query_operation(oqsprov, OSSL_OP_KEM, &query_nocache);
+    for (; algs && algs->algorithm_names != NULL; ++algs) {
+        const char *name = algs->algorithm_names;
+        if (!is_kem_algorithm_multi_hybrid(name))
             continue;
-
-        work_done = 1;
-
-        for (fail_nth = 0; fail_nth < allocs; ++fail_nth) {
-            hits = 0;
-            test_alloc_failures(name);
-        }
+        work_done |= test_alloc_failures_of_kem(name);
     }
 
     if (!work_done)

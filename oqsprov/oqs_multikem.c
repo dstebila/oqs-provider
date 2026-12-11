@@ -332,7 +332,7 @@ static int multikem_ecdh_decaps(const OQSX_MULTIKEM_KEY *key, size_t i,
 
 /// Key generation
 
-static void multikem_gen_cleanup(void *vgctx) {
+static ossl_unused void multikem_gen_cleanup(void *vgctx) {
     OQSX_MULTIKEM_GEN_CTX *gctx = vgctx;
 
     if (gctx == NULL)
@@ -341,7 +341,8 @@ static void multikem_gen_cleanup(void *vgctx) {
     OPENSSL_free(gctx);
 }
 
-static int multikem_gen_set_params(void *vgctx, const OSSL_PARAM params[]) {
+static ossl_unused int multikem_gen_set_params(void *vgctx,
+                                               const OSSL_PARAM params[]) {
     OQSX_MULTIKEM_GEN_CTX *gctx = vgctx;
     const OSSL_PARAM *p;
     char *propq;
@@ -361,8 +362,8 @@ static int multikem_gen_set_params(void *vgctx, const OSSL_PARAM params[]) {
     return 1;
 }
 
-static const OSSL_PARAM *multikem_gen_settable_params(void *vgctx,
-                                                      void *provctx) {
+static ossl_unused const OSSL_PARAM *
+multikem_gen_settable_params(void *vgctx, void *provctx) {
     static const OSSL_PARAM settable[] = {
         OSSL_PARAM_utf8_string(OSSL_PKEY_PARAM_GROUP_NAME, NULL, 0),
         OSSL_PARAM_utf8_string(OSSL_KDF_PARAM_PROPERTIES, NULL, 0),
@@ -371,9 +372,9 @@ static const OSSL_PARAM *multikem_gen_settable_params(void *vgctx,
     return settable;
 }
 
-static void *multikem_gen_init(void *provctx, int selection,
-                               const OSSL_PARAM params[],
-                               const OQSX_MULTIKEM_GROUP *grp) {
+static ossl_unused void *multikem_gen_init(void *provctx, int selection,
+                                           const OSSL_PARAM params[],
+                                           const OQSX_MULTIKEM_GROUP *grp) {
     OQSX_MULTIKEM_GEN_CTX *gctx = OPENSSL_zalloc(sizeof(*gctx));
 
     if (gctx == NULL) {
@@ -390,7 +391,8 @@ static void *multikem_gen_init(void *provctx, int selection,
     return gctx;
 }
 
-static void *multikem_gen(void *vgctx, OSSL_CALLBACK *cb, void *cbarg) {
+static ossl_unused void *multikem_gen(void *vgctx, OSSL_CALLBACK *cb,
+                                      void *cbarg) {
     OQSX_MULTIKEM_GEN_CTX *gctx = vgctx;
     OQSX_MULTIKEM_KEY *key;
     size_t i, pkoff = 0, skoff = 0;
@@ -429,7 +431,7 @@ err:
 
 /// Key management
 
-static int multikem_has(const void *vkey, int selection) {
+static ossl_unused int multikem_has(const void *vkey, int selection) {
     const OQSX_MULTIKEM_KEY *key = vkey;
 
     if (key == NULL)
@@ -449,7 +451,8 @@ static int multikem_part_match(const unsigned char *a, const unsigned char *b,
     return CRYPTO_memcmp(a, b, len) == 0;
 }
 
-static int multikem_match(const void *vkey1, const void *vkey2, int selection) {
+static ossl_unused int multikem_match(const void *vkey1, const void *vkey2,
+                                      int selection) {
     const OQSX_MULTIKEM_KEY *key1 = vkey1, *key2 = vkey2;
 
     if (key1 == NULL || key2 == NULL) {
@@ -467,7 +470,7 @@ static int multikem_match(const void *vkey1, const void *vkey2, int selection) {
     return 1;
 }
 
-static int multikem_get_params(void *vkey, OSSL_PARAM params[]) {
+static ossl_unused int multikem_get_params(void *vkey, OSSL_PARAM params[]) {
     OQSX_MULTIKEM_KEY *key = vkey;
     OSSL_PARAM *p;
 
@@ -505,7 +508,7 @@ static int multikem_get_params(void *vkey, OSSL_PARAM params[]) {
     return 1;
 }
 
-static const OSSL_PARAM *multikem_gettable_params(void *provctx) {
+static ossl_unused const OSSL_PARAM *multikem_gettable_params(void *provctx) {
     static const OSSL_PARAM gettable[] = {
         OSSL_PARAM_int(OSSL_PKEY_PARAM_BITS, NULL),
         OSSL_PARAM_int(OSSL_PKEY_PARAM_SECURITY_BITS, NULL),
@@ -519,46 +522,55 @@ static const OSSL_PARAM *multikem_gettable_params(void *provctx) {
     return gettable;
 }
 
-static int multikem_set_params(void *vkey, const OSSL_PARAM params[]) {
+static ossl_unused int multikem_set_params(void *vkey,
+                                           const OSSL_PARAM params[]) {
     OQSX_MULTIKEM_KEY *key = vkey;
     const OSSL_PARAM *p;
+    char *propq = NULL;
+    unsigned char *copy = NULL;
 
     if (key == NULL) {
         ERR_raise(ERR_LIB_USER, OQSPROV_R_WRONG_PARAMETERS);
         return 0;
     }
+    /* All or nothing: everything is validated and duplicated first */
+    p = OSSL_PARAM_locate_const(params, OSSL_PKEY_PARAM_PROPERTIES);
+    if (p != NULL) {
+        if (p->data_type != OSSL_PARAM_UTF8_STRING ||
+            (propq = OPENSSL_strdup(p->data)) == NULL)
+            return 0;
+    }
     p = OSSL_PARAM_locate_const(params, OSSL_PKEY_PARAM_ENCODED_PUBLIC_KEY);
     if (p != NULL) {
         const void *pub;
         size_t publen;
-        unsigned char *copy;
 
         if (!OSSL_PARAM_get_octet_string_ptr(p, &pub, &publen)) {
             ERR_raise(ERR_LIB_USER, OQSPROV_R_INVALID_ENCODING);
-            return 0;
+            goto err;
         }
         if (!multikem_check_public(key, pub, publen) ||
             (copy = OPENSSL_memdup(pub, publen)) == NULL)
-            return 0;
+            goto err;
+    }
+    if (propq != NULL) {
+        OPENSSL_free(key->propq);
+        key->propq = propq;
+    }
+    if (copy != NULL) {
         /* A new public key does not go with the old private key */
         OPENSSL_free(key->pub);
         key->pub = copy;
         multikem_key_drop_private(key);
     }
-    p = OSSL_PARAM_locate_const(params, OSSL_PKEY_PARAM_PROPERTIES);
-    if (p != NULL) {
-        char *propq;
-
-        if (p->data_type != OSSL_PARAM_UTF8_STRING ||
-            (propq = OPENSSL_strdup(p->data)) == NULL)
-            return 0;
-        OPENSSL_free(key->propq);
-        key->propq = propq;
-    }
     return 1;
+
+err:
+    OPENSSL_free(propq);
+    return 0;
 }
 
-static const OSSL_PARAM *multikem_settable_params(void *provctx) {
+static ossl_unused const OSSL_PARAM *multikem_settable_params(void *provctx) {
     static const OSSL_PARAM settable[] = {
         OSSL_PARAM_octet_string(OSSL_PKEY_PARAM_ENCODED_PUBLIC_KEY, NULL, 0),
         OSSL_PARAM_utf8_string(OSSL_PKEY_PARAM_PROPERTIES, NULL, 0),
@@ -567,8 +579,8 @@ static const OSSL_PARAM *multikem_settable_params(void *provctx) {
     return settable;
 }
 
-static int multikem_import(void *vkey, int selection,
-                           const OSSL_PARAM params[]) {
+static ossl_unused int multikem_import(void *vkey, int selection,
+                                       const OSSL_PARAM params[]) {
     OQSX_MULTIKEM_KEY *key = vkey;
     const OSSL_PARAM *pubp, *privp = NULL;
     const void *pub, *priv = NULL;
@@ -618,8 +630,8 @@ static int multikem_import(void *vkey, int selection,
 
 /* The key material is passed to the callback in place, so the provider makes
  * no copy of the private key that would need cleansing */
-static int multikem_export(void *vkey, int selection, OSSL_CALLBACK *param_cb,
-                           void *cbarg) {
+static ossl_unused int multikem_export(void *vkey, int selection,
+                                       OSSL_CALLBACK *param_cb, void *cbarg) {
     OQSX_MULTIKEM_KEY *key = vkey;
     OSSL_PARAM params[3], *p = params;
 
@@ -637,7 +649,7 @@ static int multikem_export(void *vkey, int selection, OSSL_CALLBACK *param_cb,
     return param_cb(params, cbarg);
 }
 
-static const OSSL_PARAM *multikem_imexport_types(int selection) {
+static ossl_unused const OSSL_PARAM *multikem_imexport_types(int selection) {
     static const OSSL_PARAM types[] = {
         OSSL_PARAM_octet_string(OSSL_PKEY_PARAM_PUB_KEY, NULL, 0),
         OSSL_PARAM_octet_string(OSSL_PKEY_PARAM_PRIV_KEY, NULL, 0),
