@@ -11,6 +11,10 @@
 #include "test_common.h"
 #include "tlstest_helpers.h"
 
+#ifdef _WIN32
+#define strcasecmp _stricmp
+#endif
+
 static OSSL_LIB_CTX *libctx = NULL;
 static char *modulename = NULL;
 static char *configfile = NULL;
