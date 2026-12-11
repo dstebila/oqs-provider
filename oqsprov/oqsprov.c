@@ -802,6 +802,16 @@ int oqs_patch_oids(void) {
      "provider=oqsprovider,oqsprovider.security_bits=" #SECBITS "",            \
      oqs_##HYBTYPE##_##NAMES##_keymgmt_functions},
 
+#define MULTIKEMALG(NAMES, SECBITS)                                            \
+    {"" #NAMES "",                                                             \
+     "provider=oqsprovider,oqsprovider.security_bits=" #SECBITS "",            \
+     oqs_multikem_kem_functions},
+
+#define MULTIKEMKMALG(NAMES, SECBITS)                                          \
+    {"" #NAMES "",                                                             \
+     "provider=oqsprovider,oqsprovider.security_bits=" #SECBITS "",            \
+     oqs_multikem_##NAMES##_keymgmt_functions},
+
 /* Functions provided by the core */
 static OSSL_FUNC_core_gettable_params_fn *c_gettable_params = NULL;
 static OSSL_FUNC_core_get_params_fn *c_get_params = NULL;
@@ -1123,9 +1133,15 @@ static const OSSL_ALGORITHM oqsprovider_asym_kems[] = {
     KEMHYBALG(p384_hqc3, 192)
     KEMHYBALG(x448_hqc3, 192)
 #endif
+#if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
+    MULTIKEMALG(HQCKEM192MLKEM768, 192)
+#endif
 #ifdef OQS_ENABLE_KEM_hqc_5
     KEMBASEALG(hqc5, 256)
     KEMHYBALG(p521_hqc5, 256)
+#endif
+#if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
+    MULTIKEMALG(HQCKEM256MLKEM1024, 256)
 #endif
     // clang-format on
     ///// OQS_TEMPLATE_FRAGMENT_KEM_FUNCTIONS_END
@@ -1482,11 +1498,17 @@ static const OSSL_ALGORITHM
 
     KEMKMHYBALG(x448_hqc3, 192, ecx)
 #endif
+#if defined(OQS_ENABLE_KEM_hqc_3) && defined(OQS_ENABLE_KEM_ml_kem_768)
+    MULTIKEMKMALG(HQCKEM192MLKEM768, 192)
+#endif
 #ifdef OQS_ENABLE_KEM_hqc_5
     KEMKMALG(hqc5, 256)
 
     KEMKMHYBALG(p521_hqc5, 256, ecp)
 
+#endif
+#if defined(OQS_ENABLE_KEM_hqc_5) && defined(OQS_ENABLE_KEM_ml_kem_1024)
+    MULTIKEMKMALG(HQCKEM256MLKEM1024, 256)
 #endif
             // clang-format on
             ///// OQS_TEMPLATE_FRAGMENT_KEYMGMT_FUNCTIONS_END

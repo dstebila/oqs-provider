@@ -14,11 +14,30 @@ Any PR changing this default must include all files changed by `generate.py`.
 
 `generate.py` enforces the following rules on `generate.yml`, in the same way for KEMs and signatures:
 
-- Algorithm names must be lowercase. Standardized hybrid KEM names (`standard_name`) are the only exception.
-- A KEM's default ECP hybrid (p256, p384 or p521 by security level) exists if `use_hybrid: true`; further KEM hybrids are listed in `extra_nids` `current` by `hybrid_group`. Signature hybrids are listed in `mix_with`.
-- TLS code points (KEMs: `nid`, `nid_hybrid` and the `nid` of `extra_nids` `current` entries; signatures: `code_point` of variants and of `mix_with` entries) are set if and only if the algorithm is used in TLS: `enable_kem: true` and `enable_tls: true` for KEMs, `enable: true` and `enable_tls: true` for signatures.
+- Algorithm names must be lowercase. Standardized hybrid KEM names (`standard_name`) and the names of multi-component hybrid KEMs (`multi_hybrids`) are the only exceptions.
+- A KEM's default ECP hybrid (p256, p384 or p521 by security level) exists if `use_hybrid: true`; further KEM hybrids are listed in `extra_nids` `current` by `hybrid_group`, and multi-component hybrids in `multi_hybrids` (see below). Signature hybrids are listed in `mix_with`.
+- TLS code points (KEMs: `nid`, `nid_hybrid` and the `nid` of `extra_nids` `current` and `multi_hybrids` entries; signatures: `code_point` of variants and of `mix_with` entries) are set if and only if the algorithm is used in TLS: `enable_kem: true` and `enable_tls: true` for KEMs, `enable: true` and `enable_tls: true` for signatures.
 - Unless marked `iana: true`, TLS code points must be unique and lie in the RFC 8446 private use range (`0xFE00`-`0xFEFF` for KEMs, `0xFE00`-`0xFFFF` for signatures).
 - A code point set to `'auto'` is assigned by `generate.py`, which writes it into `generate.yml`: the lowest private use code point not used anywhere in `generate.yml`, including by previous versions of algorithms (`extra_nids` `old`). To enable an algorithm for TLS, set its flags and set its code points, and those of its hybrids, to `'auto'`.
+
+### Multi-component hybrid KEMs
+
+`multi_hybrids` on a KEM entry defines TLS groups that combine the KEM with one or two further components, such as the HQC + ML-KEM groups of [draft-preussmattsson-tls-hqckem](https://www.ietf.org/archive/id/draft-preussmattsson-tls-hqckem-03.html). The client share (the encapsulation keys), the server share (the ciphertexts) and the shared secret of such a group are the concatenations of those of its components, in this order: the KEM the entry is on, then the components in `with`. These groups are only used in TLS 1.3 and DTLS 1.3, so they have no OIDs and no encoders; they are implemented in `oqsprov/oqs_multikem.c`.
+
+Each entry has:
+
+- `name`: the TLS group name, which is also the name of the group's key management and KEM. It is used as given, so it need not be lowercase.
+- `with`: one or two further components, in wire order. Each is the `name_group` of another KEM in `generate.yml`, or the curve `x25519` or `x448`. A curve must come last. The provider does not support curve components yet: keys of a group with one cannot be created.
+- `nid`: the TLS code point, under the same rules as the other KEM code points (`'auto'` assigns one; `iana: true` allows one outside the private use range).
+
+A group is built only if liboqs enables all its liboqs components, and it takes the bit security of the KEM it is on. For example, this entry on the `hqc3` KEM defines the group `HQCKEM192MLKEM768`, HQC-192 followed by ML-KEM-768:
+
+```yaml
+    multi_hybrids:
+      - name: 'HQCKEM192MLKEM768'
+        with: ['mlkem768']
+        nid: 'auto'
+```
 
 ## Build install options
 

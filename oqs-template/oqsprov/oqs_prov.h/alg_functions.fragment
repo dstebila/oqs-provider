@@ -19,5 +19,8 @@ extern const OSSL_DISPATCH oqs_ecx_{% if 'standard_name' in hybrid %}{{hybrid['s
 {%- endif %}
 {%- endif %}
 {%- endfor %}
+{%- for mh in kem['multi_hybrids'] if kem['enable_tls'] %}
+extern const OSSL_DISPATCH oqs_multikem_{{ mh['name'] }}_keymgmt_functions[];
+{%- endfor %}
 {%- endfor %}
 

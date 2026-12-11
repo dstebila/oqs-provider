@@ -19,6 +19,11 @@
 {% endif %}
 {%- endfor %}
 #endif
+{%- for mh in kem['multi_hybrids'] if kem['enable_tls'] %}
+#if {% for guard in mh['guards'] %}defined({{ guard }}){% if not loop.last %} && {% endif %}{% endfor %}
+    MULTIKEMKMALG({{ mh['name'] }}, {{ kem['bit_security'] }})
+#endif
+{%- endfor %}
 {%- endfor %}
 // clang-format on
 

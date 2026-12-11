@@ -183,14 +183,51 @@ def populate(filename, config, delimiter, overwrite=False):
             contents = preamble + identifier_start + Jinja2.get_template(fragment).render({'config': config}) + postamble
     file_put_contents(filename, contents)
 
+# Component kinds of 'multi_hybrids' curves, by their name in 'with'
+MULTIKEM_CURVES = {'x25519': 'MULTIKEM_X25519', 'x448': 'MULTIKEM_X448'}
+
+# Completes the 'multi_hybrids' entries of a KEM: 'components' lists the
+# components in wire order (the KEM itself, then those in 'with'), 'guards'
+# the liboqs build flags of the liboqs components. 'with' names other KEMs of
+# generate.yml (all_kems) and at most one curve, which must come last.
+def complete_multi_hybrids(kem, all_kems):
+    kems_by_name = {other['name_group']: other for other in all_kems}
+    kem['multi_hybrids'] = kem.get('multi_hybrids') or []
+    for entry in kem['multi_hybrids']:
+        name = f"{kem['name_group']} multi_hybrids entry {entry.get('name')}"
+        components_with = entry.get('with') or []
+        if not 1 <= len(components_with) <= 2:
+            print(f"ERROR: {name}: 'with' must list 1 or 2 components.")
+            exit(1)
+        components = [{'kind': 'MULTIKEM_OQS', 'oqs_alg': kem['oqs_alg']}]
+        for i, component in enumerate(components_with):
+            if component in kems_by_name:
+                components.append({'kind': 'MULTIKEM_OQS',
+                                   'oqs_alg': kems_by_name[component]['oqs_alg']})
+            elif component in MULTIKEM_CURVES:
+                if i != len(components_with) - 1:
+                    print(f"ERROR: {name}: curve {component} must come last in 'with'.")
+                    exit(1)
+                components.append({'kind': MULTIKEM_CURVES[component], 'oqs_alg': None})
+            else:
+                print(f"ERROR: {name}: unknown component {component} in 'with'.")
+                exit(1)
+        entry['components'] = components
+        entry['guards'] = ["OQS_ENABLE_KEM_" + component['oqs_alg'].replace("OQS_KEM_alg_", "")
+                           for component in components if component['kind'] == 'MULTIKEM_OQS']
+
 def load_config(include_disabled_sigs=False, include_disabled_kems=False):
     config = file_get_contents(os.path.join('oqs-template', 'generate.yml'), encoding='utf-8')
     config = yaml.safe_load(config)
+    all_kems = config['kems']
     if not include_disabled_sigs:
         for sig in config['sigs']:
             sig['variants'] = [variant for variant in sig['variants'] if ('enable' in variant and variant['enable'])]
     if not include_disabled_kems:
         config['kems'] = [kem for kem in config['kems'] if ('enable_kem' in kem and kem['enable_kem'])]
+
+    for kem in config['kems']:
+        complete_multi_hybrids(kem, all_kems)
 
     for kem in config['kems']:
         kem['hybrids'] = []
@@ -263,8 +300,9 @@ def algorithms(config, kind):
     return [variant for famsig in config.get('sigs', []) or [] for variant in famsig['variants']]
 
 # Yields (container, key, name, iana) for each TLS code point of a KEM: the
-# KEM itself, its default hybrid ('use_hybrid') and the 'extra_nids' 'current'
-# hybrids; old=True adds the code points of previous versions ('extra_nids' 'old').
+# KEM itself, its default hybrid ('use_hybrid'), the 'extra_nids' 'current'
+# hybrids and the 'multi_hybrids'; old=True adds the code points of previous
+# versions ('extra_nids' 'old').
 def kem_code_point_slots(kem, old=False):
     name = kem['name_group']
     yield kem, 'nid', name, kem.get('iana', False)
@@ -276,6 +314,8 @@ def kem_code_point_slots(kem, old=False):
             hybrid = (entry.get('standard_name', f"{entry['hybrid_group']}_{name}")
                       if 'hybrid_group' in entry else name)
             yield entry, 'nid', hybrid, entry.get('iana', False)
+    for entry in kem.get('multi_hybrids') or []:
+        yield entry, 'nid', entry['name'], entry.get('iana', False)
 
 # Same for a signature variant and its 'mix_with' hybrids; old=True adds the
 # code points of previous versions ('extra_nids' 'old', 'extra_oids').
@@ -306,6 +346,24 @@ def free_code_points(config, kind):
              if container.get(key, 'auto') != 'auto'}
     return [cp for cp in TLS_CODE_POINT_SPACES[kind]['range'] if cp not in taken]
 
+# Position of a code point slot in the YAML entry of its algorithm: the
+# algorithm's own code points by their key, those of hybrids by the key of the
+# list they are in ('extra_nids', 'multi_hybrids' or 'mix_with'), then by
+# their position in that list
+def slot_position(alg, container, key):
+    order = list(alg)
+    if container is alg:
+        return (order.index(key), 0)
+    lists = {'extra_nids': (alg.get('extra_nids') or {}).get('current') or [],
+             'multi_hybrids': alg.get('multi_hybrids') or [],
+             'mix_with': alg.get('mix_with') or []}
+    for list_key, entries in lists.items():
+        for i, entry in enumerate(entries):
+            if entry is container:
+                return (order.index(list_key), i)
+    print("ERROR: unexpected placement of a code point in generate.yml.")
+    exit(1)
+
 # Replaces each 'auto' code point in generate.yml by the lowest free one and
 # saves the file
 def assign_auto_code_points(filename):
@@ -320,11 +378,8 @@ def assign_auto_code_points(filename):
     for kind in [key for key in config if key in TLS_CODE_POINT_SPACES]:
         slots = kem_code_point_slots if kind == 'kems' else sig_code_point_slots
         for alg in algorithms(config, kind):
-            order = list(alg)
             alg_slots = [slot for slot in slots(alg) if slot[0].get(slot[1]) == 'auto']
-            # code points of the algorithm itself come in key order, then those of hybrids
-            alg_slots.sort(key=lambda slot: order.index(slot[1]) if slot[0] is alg else
-                           order.index('extra_nids' if kind == 'kems' else 'mix_with'))
+            alg_slots.sort(key=lambda slot: slot_position(alg, slot[0], slot[1]))
             auto += [(kind, name) for _, _, name, _ in alg_slots]
     if len(auto) != matches:
         print("ERROR: unexpected placement of 'auto' code points in generate.yml.")
@@ -343,7 +398,7 @@ def assign_auto_code_points(filename):
     file_put_contents(filename, pattern.sub(assign, text), encoding='utf-8')
 
 # Enforces lowercase algorithm names; standardized hybrid KEM names
-# ('standard_name') are exempt
+# ('standard_name') and 'multi_hybrids' names are exempt
 def validate_alg_names(config):
     names = [kem['name_group'] for kem in algorithms(config, 'kems')]
     names += [hybrid['hybrid_group'] for kem in algorithms(config, 'kems')
@@ -404,6 +459,7 @@ populate('oqsprov/oqs_prov.h', config, '/////')
 populate('oqsprov/oqsprov.c', config, '/////')
 populate('oqsprov/oqsprov_capabilities.c', config, '/////')
 populate('oqsprov/oqs_kmgmt.c', config, '/////')
+populate('oqsprov/oqs_multikem.c', config, '/////')
 populate('oqsprov/oqs_encode_key2any.c', config, '/////')
 populate('oqsprov/oqs_decode_der2key.c', config, '/////')
 populate('oqsprov/oqsprov_keys.c', config, '/////')

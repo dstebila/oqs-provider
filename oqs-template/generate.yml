@@ -2,7 +2,8 @@
 # ECX hybrid names must start with the name "x...", Brainpool hybrids must start with the name "bp...", all else is considered ECP
 # 'use_hybrid: true' adds the default ECP hybrid (p256/p384/p521 by security level); further hybrids are listed in
 # 'extra_nids' 'current' by 'hybrid_group'.
-# TLS code points (KEMs: 'nid', 'nid_hybrid' and the 'nid' of 'extra_nids' 'current' entries; signatures:
+# 'multi_hybrids' lists multi-component hybrid KEMs: see CONFIGURE.md.
+# TLS code points (KEMs: 'nid', 'nid_hybrid' and the 'nid' of 'extra_nids' 'current' and 'multi_hybrids' entries; signatures:
 # 'code_point' of variants and their hybrids) are set only for algorithms used in TLS, i.e. KEMs with 'enable_kem: true'
 # and 'enable_tls: true', signatures with 'enable: true' and 'enable_tls: true'. Unless 'iana: true', they are unique
 # and lie in the RFC 8446 private use range (KEMs 0xFE00..0xFEFF, signatures 0xFE00..0xFFFF). Set them to 'auto' to have
@@ -628,6 +629,11 @@ kems:
           nist-round: 4
           hybrid_group: x448
           nid: '65080'
+    multi_hybrids:
+# https://www.ietf.org/archive/id/draft-preussmattsson-tls-hqckem-03.html (TBD6)
+      - name: 'HQCKEM192MLKEM768'
+        with: ['mlkem768']
+        nid: '65094'
   -
     family: 'HQC'
     name_group: 'hqc5'
@@ -660,6 +666,11 @@ kems:
           nist-round: 4
           hybrid_group: secp521_r1
           nid: '65082'
+    multi_hybrids:
+# https://www.ietf.org/archive/id/draft-preussmattsson-tls-hqckem-03.html (TBD7)
+      - name: 'HQCKEM256MLKEM1024'
+        with: ['mlkem1024']
+        nid: '65095'
 
 kem_nid_end: '0x0250'
 kem_nid_hybrid_end: '0x2FFF'

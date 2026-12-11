@@ -1,0 +1,10 @@
+
+{%- for kem in config['kems'] if kem['enable_kem'] and kem['enable_tls'] %}
+{%- for mh in kem['multi_hybrids'] %}
+#if {% for guard in mh['guards'] %}defined({{ guard }}){% if not loop.last %} && {% endif %}{% endfor %}
+static const OQSX_MULTIKEM_GROUP multikem_{{ mh['name'] }} = {"{{ mh['name'] }}", {{ kem['bit_security'] }}, {{ mh['components']|length }}, { {% for component in mh['components'] %}{ {{ component['kind'] }}, {{ component['oqs_alg'] or 'NULL' }} }{% if not loop.last %}, {% endif %}{% endfor %} }};
+MAKE_MULTIKEM_KEYMGMT_FUNCTIONS({{ mh['name'] }})
+#endif
+{%- endfor %}
+{%- endfor %}
+

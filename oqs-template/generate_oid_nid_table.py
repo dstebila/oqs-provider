@@ -136,6 +136,12 @@ def gen_kem_table(oqslibdocdir):
                               entry['nid'],
                               entry['hybrid_group'] if 'hybrid_group' in entry else ""])
 
+    # multi-component hybrids are listed by name in the last column
+    for entry in kem.get('multi_hybrids') or []:
+        table.append([kem['family'], implementation_version,
+                      kem['name_group'], str(liboqs_kems[kem['family']]['nist-round']), claimed_nist_level,
+                      entry.get('nid', '-'), entry['name']])
+
   # sort by:  family, version, security level, variant, hybrid
   table.sort(key = lambda row: "{:s}|{:s}|{:s}|{:s}|{:s}".format(row[0], row[1], row[3], row[2], row[5]))
 

@@ -237,7 +237,12 @@ int oqs_patch_codepoints(void);
 
 extern const OSSL_DISPATCH oqs_generic_kem_functions[];
 extern const OSSL_DISPATCH oqs_hybrid_kem_functions[];
+extern const OSSL_DISPATCH oqs_multikem_kem_functions[];
 extern const OSSL_DISPATCH oqs_signature_functions[];
+
+/* FIPS 203 section 7.2 modulus check of an ML-KEM encapsulation key: returns
+ * 1 if the key is valid, else 0 */
+int oqsx_mlkem_ek_check(const unsigned char *ek, size_t eklen);
 
 ///// OQS_TEMPLATE_FRAGMENT_ENDECODER_FUNCTIONS_START
 #ifdef OQS_KEM_ENCODERS
@@ -3081,9 +3086,11 @@ extern const OSSL_DISPATCH oqs_hqc3_keymgmt_functions[];
 
 extern const OSSL_DISPATCH oqs_ecp_p384_hqc3_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_ecx_x448_hqc3_keymgmt_functions[];
+extern const OSSL_DISPATCH oqs_multikem_HQCKEM192MLKEM768_keymgmt_functions[];
 extern const OSSL_DISPATCH oqs_hqc5_keymgmt_functions[];
 
 extern const OSSL_DISPATCH oqs_ecp_p521_hqc5_keymgmt_functions[];
+extern const OSSL_DISPATCH oqs_multikem_HQCKEM256MLKEM1024_keymgmt_functions[];
 ///// OQS_TEMPLATE_FRAGMENT_ALG_FUNCTIONS_END
 
 /* BIO function declarations */

@@ -13,4 +13,12 @@
          {%- endfor -%}
        {%- endif -%}
     {% endfor %}
+    # multi-component hybrid key exchanges
+    {% for kem in config['kems'] -%}
+       {%- if 'enable_tls' in kem and kem['enable_tls'] -%}
+         {%- for mh in kem['multi_hybrids'] -%}
+            '{{ mh['name'] }}',
+         {%- endfor -%}
+       {%- endif -%}
+    {% endfor %}
 

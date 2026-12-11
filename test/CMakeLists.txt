@@ -60,6 +60,44 @@ add_executable(oqs_test_kems oqs_test_kems.c test_common.c)
 target_link_libraries(oqs_test_kems PRIVATE OQS::oqs ${OPENSSL_CRYPTO_LIBRARY} ${OQS_ADDL_SOCKET_LIBS} ${REQ_LIBS_T})
 
 add_test(
+  NAME oqs_hqckem
+  COMMAND oqs_test_hqckem
+          "oqsprovider"
+          "${CMAKE_SOURCE_DIR}/test/oqs.cnf"
+)
+# openssl under MSVC seems to have a bug registering NIDs:
+# It only works when setting OPENSSL_CONF, not when loading the same cnf file:
+if (MSVC)
+set_tests_properties(oqs_hqckem
+    PROPERTIES ENVIRONMENT "OPENSSL_MODULES=${OQS_PROV_BINARY_DIR};OPENSSL_CONF=${CMAKE_CURRENT_SOURCE_DIR}/openssl-ca.cnf"
+)
+else()
+set_tests_properties(oqs_hqckem
+    PROPERTIES ENVIRONMENT "OPENSSL_MODULES=${OQS_PROV_BINARY_DIR}"
+)
+endif()
+
+# The same test with the code point of one group overridden
+add_test(
+  NAME oqs_hqckem_codepoint_override
+  COMMAND oqs_test_hqckem
+          "oqsprovider"
+          "${CMAKE_SOURCE_DIR}/test/oqs.cnf"
+)
+if (MSVC)
+set_tests_properties(oqs_hqckem_codepoint_override
+    PROPERTIES ENVIRONMENT "OPENSSL_MODULES=${OQS_PROV_BINARY_DIR};OPENSSL_CONF=${CMAKE_CURRENT_SOURCE_DIR}/openssl-ca.cnf;OQS_CODEPOINT_HQCKEM192MLKEM768=65200"
+)
+else()
+set_tests_properties(oqs_hqckem_codepoint_override
+    PROPERTIES ENVIRONMENT "OPENSSL_MODULES=${OQS_PROV_BINARY_DIR};OQS_CODEPOINT_HQCKEM192MLKEM768=65200"
+)
+endif()
+
+add_executable(oqs_test_hqckem oqs_test_hqckem.c test_common.c)
+target_link_libraries(oqs_test_hqckem PRIVATE OQS::oqs ${OPENSSL_CRYPTO_LIBRARY} ${OQS_ADDL_SOCKET_LIBS} ${REQ_LIBS_T})
+
+add_test(
   NAME oqs_libctx
   COMMAND oqs_test_libctx
           "oqsprovider"
@@ -273,6 +311,7 @@ if (OQS_PROVIDER_BUILD_STATIC)
   targets_set_static_provider(oqs_test_multi_thread)
   targets_set_static_provider(oqs_test_signatures
     oqs_test_kems
+    oqs_test_hqckem
     oqs_test_libctx
     oqs_test_groups
     oqs_test_tlssig

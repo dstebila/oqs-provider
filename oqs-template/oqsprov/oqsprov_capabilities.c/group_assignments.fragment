@@ -3,5 +3,8 @@
 {% for hybrid in kem['hybrids'] %}
    { {{ hybrid['nid'] }}, {{ kem['bit_security'] }}, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1 },
 {%- endfor %}
+{%- for mh in kem['multi_hybrids'] %}
+   { {{ mh['nid'] }}, {{ kem['bit_security'] }}, TLS1_3_VERSION, 0, DTLS1_3_VERSION, 0, 1 },
+{%- endfor %}
 {%- endfor %}
 

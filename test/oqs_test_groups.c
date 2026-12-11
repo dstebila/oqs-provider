@@ -152,6 +152,63 @@ err:
     return ret;
 }
 
+#define MAX_GROUP_IDS 1024
+
+typedef struct {
+    unsigned int ids[MAX_GROUP_IDS];
+    size_t n;
+    int errcnt;
+} group_ids;
+
+static int collect_group_id(const OSSL_PARAM params[], void *data) {
+    group_ids *g = data;
+    const OSSL_PARAM *p;
+    const char *name = "(unnamed)";
+    unsigned int id = 0;
+    size_t i;
+
+    p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_NAME);
+    if (p != NULL)
+        OSSL_PARAM_get_utf8_string_ptr(p, &name);
+    p = OSSL_PARAM_locate_const(params, OSSL_CAPABILITY_TLS_GROUP_ID);
+    if (p == NULL || !OSSL_PARAM_get_uint(p, &id) || id == 0) {
+        fprintf(stderr, cRED "  TLS group %s has no group id" cNORM "\n", name);
+        g->errcnt++;
+        return 1;
+    }
+    for (i = 0; i < g->n; i++) {
+        if (g->ids[i] == id) {
+            fprintf(stderr,
+                    cRED "  TLS group id %u of %s is not unique" cNORM "\n", id,
+                    name);
+            g->errcnt++;
+            return 1;
+        }
+    }
+    if (g->n == MAX_GROUP_IDS) {
+        fprintf(stderr, cRED "  More than %d TLS groups" cNORM "\n",
+                MAX_GROUP_IDS);
+        g->errcnt++;
+        return 0;
+    }
+    g->ids[g->n++] = id;
+    return 1;
+}
+
+/* Every TLS group of oqsprovider has a non-zero group id of its own. */
+static int test_group_ids_unique(OSSL_PROVIDER *oqsprov) {
+    group_ids g = {{0}, 0, 0};
+
+    if (!OSSL_PROVIDER_get_capabilities(oqsprov, "TLS-GROUP", collect_group_id,
+                                        &g))
+        g.errcnt++;
+    if (g.errcnt == 0)
+        fprintf(stderr,
+                cGREEN "  TLS group ids unique: %zu groups checked" cNORM "\n",
+                g.n);
+    return g.errcnt;
+}
+
 static int test_provider_groups(OSSL_PROVIDER *provider, void *vctx) {
     const char *provname = OSSL_PROVIDER_get0_name(provider);
 
@@ -182,6 +239,7 @@ int main(int argc, char *argv[]) {
     T(OSSL_PROVIDER_available(libctx, modulename));
 
     T(OSSL_PROVIDER_do_all(libctx, test_provider_groups, &errcnt));
+    errcnt += test_group_ids_unique(oqsprov);
 
     OPENSSL_free(cert);
     OPENSSL_free(privkey);

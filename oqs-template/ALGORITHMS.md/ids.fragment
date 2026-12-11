@@ -6,6 +6,9 @@
 {%- for hybrid in kem['hybrids'] %}
 | {% if 'standard_name' in hybrid %}{{ hybrid['standard_name'] }}{% else %}{{ hybrid['hybrid_group'] }}_{{ kem['name_group'] }}{% endif %} | {{ hybrid['nid'] }} | Yes | OQS_CODEPOINT_{% if 'standard_name' in hybrid %}{{ hybrid['standard_name']|upper }}{% else %}{{ hybrid['hybrid_group']|upper }}_{{ kem['name_group']|upper }}{% endif %} |
 {%- endfor %}
+{%- for mh in kem['multi_hybrids'] %}
+| {{ mh['name'] }} | {{ mh['nid'] }} | Yes | OQS_CODEPOINT_{{ mh['name']|upper }} |
+{%- endfor %}
 {%- endfor %}
 {%- for sig in config['sigs'] %}
    {%- for variant in sig['variants'] if variant['enable'] and variant['enable_tls'] %}

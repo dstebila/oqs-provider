@@ -9,5 +9,11 @@
 
 {%- endfor %}
 #endif
+{%- for mh in kem['multi_hybrids'] %}
+    {%- set cnt.val = cnt.val + 1 %}
+#if {% for guard in mh['guards'] %}defined({{ guard }}){% if not loop.last %} && {% endif %}{% endfor %}
+    OQS_GROUP_ENTRY({{ mh['name'] }}, {{ mh['name'] }}, {{ mh['name'] }}, {{ cnt.val }}),
+#endif
+{%- endfor %}
 {%- endfor %}
 

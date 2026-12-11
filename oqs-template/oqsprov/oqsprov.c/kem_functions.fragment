@@ -7,6 +7,11 @@
     KEMHYBALG({% if 'standard_name' in hybrid %}{{hybrid['standard_name']}}{% else %}{{ hybrid['hybrid_group'] }}_{{ kem['name_group'] }}{% endif %}, {{hybrid['bit_security']}})
 {%- endfor %}
 #endif
+{%- for mh in kem['multi_hybrids'] if kem['enable_tls'] %}
+#if {% for guard in mh['guards'] %}defined({{ guard }}){% if not loop.last %} && {% endif %}{% endfor %}
+    MULTIKEMALG({{ mh['name'] }}, {{ kem['bit_security'] }})
+#endif
+{%- endfor %}
 {%- endfor %}
 // clang-format on
 
